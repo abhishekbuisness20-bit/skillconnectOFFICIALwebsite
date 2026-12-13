@@ -31,7 +31,7 @@ export const FeaturesSection: React.FC<FeaturesSectionProps> = ({
   const SubHeadingTag = isStandalonePage ? 'h2' : 'h3';
   const { activeConfig } = useCMS();
   const [selectedFilter, setSelectedFilter] = useState<'all' | FeatureStatus>('all');
-  const isLive = Date.now() >= BRAND_CONFIG.launchTimestamp;
+  const isLive = BRAND_CONFIG.isPlayStoreLive;
   const servicesList = activeConfig.services;
 
   const filteredFeatures = selectedFilter === 'all'
@@ -79,7 +79,7 @@ export const FeaturesSection: React.FC<FeaturesSectionProps> = ({
         return (
           <span className="text-cyan-300 bg-cyan-500/10 border border-cyan-500/30 px-2.5 py-1 rounded-md text-[11px] font-medium flex items-center gap-1.5 whitespace-nowrap">
             <Clock className="w-3 h-3 text-cyan-400" />
-            <span>Available at Launch (8 Nov 2026)</span>
+            <span>Planned Launch (1 January 2027)</span>
           </span>
         );
       case 'In Development (Post-Launch)':
@@ -132,7 +132,7 @@ export const FeaturesSection: React.FC<FeaturesSectionProps> = ({
                 : 'text-slate-300 hover:text-white hover:bg-white/5'
             }`}
           >
-            Launch Features (Nov 8)
+            Launch Features (1 Jan 2027)
           </button>
           <button
             type="button"

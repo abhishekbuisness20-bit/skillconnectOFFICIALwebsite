@@ -5,6 +5,12 @@ export const OFFICIAL_DOMAIN = 'https://skillconnectofficial.cloud.run';
 
 export const VIEW_TO_PATH: Record<PageView, string> = {
   home: '/',
+  services: '/services',
+  login: '/login',
+  register: '/register',
+  'creator-dashboard': '/creator-dashboard',
+  'client-dashboard': '/client-dashboard',
+  community: '/community',
   about: '/about',
   features: '/features',
   showcase: '/showcase',
@@ -20,6 +26,12 @@ export const VIEW_TO_PATH: Record<PageView, string> = {
 
 const VALID_VIEWS: PageView[] = [
   'home',
+  'services',
+  'login',
+  'register',
+  'creator-dashboard',
+  'client-dashboard',
+  'community',
   'about',
   'features',
   'showcase',
@@ -78,10 +90,10 @@ export const PUBLIC_SITEMAP_ROUTES: SitemapRouteConfig[] = [
   },
   {
     path: '/services',
-    view: 'features',
-    changefreq: 'weekly',
-    priority: '0.9',
-    sourceFiles: ['src/components/FeaturesSection.tsx', 'src/data/websiteContent.ts'],
+    view: 'services',
+    changefreq: 'daily',
+    priority: '0.95',
+    sourceFiles: ['src/components/ExploreAllServicesPage.tsx', 'src/data/marketplaceData.ts'],
   },
   {
     path: '/showcase',
@@ -96,6 +108,13 @@ export const PUBLIC_SITEMAP_ROUTES: SitemapRouteConfig[] = [
     changefreq: 'weekly',
     priority: '0.8',
     sourceFiles: ['src/components/LaunchInfoSection.tsx'],
+  },
+  {
+    path: '/community',
+    view: 'community',
+    changefreq: 'daily',
+    priority: '0.85',
+    sourceFiles: ['src/components/SocialCommunitySection.tsx', 'src/components/CommunityFeedbackSection.tsx'],
   },
   {
     path: '/feedback',
@@ -290,8 +309,13 @@ export const PUBLIC_ROUTE_BREADCRUMB_LABELS: Record<string, string> = {
   '/about': 'About Us & Leadership',
   '/features': 'Verified Features & Services',
   '/services': 'Skill-Based Services Marketplace',
+  '/login': 'Sign In to SkillConnect',
+  '/register': 'Create SkillConnect Account',
+  '/creator-dashboard': 'Creator Dashboard',
+  '/client-dashboard': 'Client Dashboard',
+  '/community': 'SkillConnect Community',
   '/showcase': 'Mobile App Showcase',
-  '/launch': 'Launch Information (8 Nov 2026)',
+  '/launch': 'Launch Information (1 January 2027)',
   '/feedback': 'Community Feedback & Reviews',
   '/contact': 'Contact Us & Inquiries',
   '/privacy': 'Privacy Policy (GDPR / DPDP)',
@@ -373,7 +397,7 @@ export function resolveViewFromLocation(): PageView {
   const pathSegment = rawPath.startsWith('/') ? rawPath.slice(1) : rawPath;
 
   if (pathSegment === 'services') {
-    return 'features';
+    return 'services';
   }
   if (VALID_VIEWS.includes(pathSegment as PageView)) {
     return pathSegment as PageView;
@@ -381,7 +405,7 @@ export function resolveViewFromLocation(): PageView {
 
   const rawHash = window.location.hash.replace(/^#\/?/, '').toLowerCase();
   if (rawHash === 'services') {
-    return 'features';
+    return 'services';
   }
   if (VALID_VIEWS.includes(rawHash as PageView)) {
     return rawHash as PageView;
@@ -410,7 +434,7 @@ export function parseInternalCmsLink(rawUrl?: string): {
     return { href: '/', isExternal: false, targetView: 'home', explicitPath: '/' };
   }
   if (normalizedSlug === 'services') {
-    return { href: '/services', isExternal: false, targetView: 'features', explicitPath: '/services' };
+    return { href: '/services', isExternal: false, targetView: 'services', explicitPath: '/services' };
   }
   if (VALID_VIEWS.includes(normalizedSlug as PageView) && normalizedSlug !== 'founder-cms') {
     const view = normalizedSlug as PageView;

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 declare global {
   interface Window {
@@ -10,10 +10,10 @@ export type AdSlotFormat = 'auto' | 'horizontal' | 'rectangle' | 'fluid';
 
 export interface AdSlotProps {
   /**
-   * Google AdSense ad unit slot ID from the AdSense dashboard.
-   * Defaults to a responsive placement slot identifier.
+   * Real Google AdSense Ad Unit Slot ID created in your AdSense dashboard.
+   * Required — never defaults to a placeholder or fabricated ID.
    */
-  adSlot?: string;
+  adSlot: string;
   /**
    * Google AdSense Publisher Client ID.
    * Defaults to SkillConnect Official's verified publisher ID.
@@ -32,7 +32,7 @@ export interface AdSlotProps {
    */
   adLayoutKey?: string;
   /**
-   * Optional placement identifier for debugging and accessibility.
+   * Optional placement identifier for accessibility and diagnostics.
    */
   placementName?: string;
   /**
@@ -41,17 +41,17 @@ export interface AdSlotProps {
   className?: string;
 }
 
+const VALID_SLOT_ID_PATTERN = /^\d{6,20}$/;
+
 /**
- * Policy-compliant Google AdSense Unit Component (`AdSlot`).
+ * Policy-compliant Google AdSense manual ad unit component (`AdSlot`).
  *
- * AdSense Policy & UX Safeguards Implemented:
- * 1. Explicit "Advertisement" disclosure label (the only label phrasing permitted by Google AdSense policy).
- * 2. Generous spacing and visual separation from interactive buttons/navigation to prevent accidental clicks.
- * 3. Pre-allocated minimum heights (`min-h-[90px]` / `min-h-[120px]`) to prevent Cumulative Layout Shift (CLS).
- * 4. Idempotent `adsbygoogle.push({})` guard that safely handles React StrictMode re-renders and ad blockers.
+ * Only renders when supplied with an explicit, valid AdSense Ad Unit Slot ID.
+ * Automatically collapses when Google AdSense marks the unit as `unfilled`
+ * so no empty placeholder containers are ever shown to visitors.
  */
 export const AdSlot: React.FC<AdSlotProps> = ({
-  adSlot = '8492911917',
+  adSlot,
   adClient = 'ca-pub-8492911917617426',
   adFormat = 'auto',
   fullWidthResponsive = true,
@@ -62,12 +62,28 @@ export const AdSlot: React.FC<AdSlotProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const insRef = useRef<HTMLModElement | null>(null);
   const pushedRef = useRef<boolean>(false);
+  const [isUnfilled, setIsUnfilled] = useState(false);
+
+  const hasValidSlot = typeof adSlot === 'string' && VALID_SLOT_ID_PATTERN.test(adSlot.trim());
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (!hasValidSlot || typeof window === 'undefined') return;
 
     let cancelled = false;
     let rafId: number | null = null;
+    let observer: MutationObserver | null = null;
+
+    const insNode = insRef.current;
+    if (insNode) {
+      observer = new MutationObserver(() => {
+        if (insNode.getAttribute('data-ad-status') === 'unfilled') {
+          setIsUnfilled(true);
+        } else if (insNode.getAttribute('data-ad-status') === 'filled') {
+          setIsUnfilled(false);
+        }
+      });
+      observer.observe(insNode, { attributes: true, attributeFilter: ['data-ad-status'] });
+    }
 
     const timerId = window.setTimeout(() => {
       rafId = window.requestAnimationFrame(() => {
@@ -76,11 +92,8 @@ export const AdSlot: React.FC<AdSlotProps> = ({
         const containerElement = containerRef.current;
         if (!insElement || !containerElement) return;
         if (!insElement.isConnected || !containerElement.isConnected) return;
-
-        // AdSense requires a connected parent block div with non-zero width
         if (containerElement.offsetWidth <= 0) return;
 
-        // Prevent duplicate push calls on the same <ins> node in React StrictMode
         const alreadyInitialized =
           pushedRef.current ||
           Boolean(insElement.getAttribute('data-adsbygoogle-status')) ||
@@ -93,9 +106,9 @@ export const AdSlot: React.FC<AdSlotProps> = ({
           window.adsbygoogle = window.adsbygoogle || [];
           window.adsbygoogle.push({});
           pushedRef.current = true;
-        } catch (err) {
-          // Gracefully ignore errors if an ad blocker blocks pagead2.googlesyndication.com
-          console.debug('[AdSlot] AdSense unit initialization skipped or blocked:', err);
+        } catch {
+          // Gracefully ignore when blocked by ad blockers or offline mode
+          setIsUnfilled(true);
         }
       });
     }, 200);
@@ -106,15 +119,15 @@ export const AdSlot: React.FC<AdSlotProps> = ({
       if (rafId !== null) {
         window.cancelAnimationFrame(rafId);
       }
+      if (observer) {
+        observer.disconnect();
+      }
     };
-  }, [adSlot, adFormat]);
+  }, [adSlot, adFormat, hasValidSlot]);
 
-  const minHeightClass =
-    adFormat === 'rectangle'
-      ? 'min-h-[250px]'
-      : adFormat === 'horizontal'
-      ? 'min-h-[90px]'
-      : 'min-h-[100px]';
+  if (!hasValidSlot || isUnfilled) {
+    return null;
+  }
 
   return (
     <aside
@@ -122,30 +135,20 @@ export const AdSlot: React.FC<AdSlotProps> = ({
       data-ad-placement={placementName}
       className={`w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 my-6 select-none ${className}`}
     >
-      <div className="rounded-2xl bg-slate-900/40 border border-white/5 px-4 py-3.5 backdrop-blur-sm transition-colors">
-        {/* Google AdSense Policy-Compliant Disclosure Label */}
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-[10px] font-mono uppercase tracking-widest text-slate-400">
-            Advertisement
-          </span>
-          <span className="text-[10px] font-mono text-slate-400">Google AdSense</span>
+      <div ref={containerRef} className="block w-full overflow-hidden">
+        <div className="mb-1.5 text-[10px] font-mono uppercase tracking-widest text-slate-400">
+          Advertisement
         </div>
-
-        {/* Reserved CLS-Safe AdSense Block Container (must be block, not flex, to avoid AdSense no_div error) */}
-        <div
-          ref={containerRef}
-          className={`block w-full overflow-hidden rounded-xl bg-[#050814]/60 ${minHeightClass}`}
-        >
-          <ins
-            ref={insRef}
-            className="adsbygoogle block w-full text-center"
-            data-ad-client={adClient}
-            data-ad-slot={adSlot}
-            data-ad-format={adFormat}
-            data-full-width-responsive={fullWidthResponsive ? 'true' : 'false'}
-            {...(adLayoutKey ? { 'data-ad-layout-key': adLayoutKey } : {})}
-          />
-        </div>
+        <ins
+          ref={insRef}
+          className="adsbygoogle"
+          style={{ display: 'block', width: '100%' }}
+          data-ad-client={adClient}
+          data-ad-slot={adSlot.trim()}
+          data-ad-format={adFormat}
+          data-full-width-responsive={fullWidthResponsive ? 'true' : 'false'}
+          {...(adLayoutKey ? { 'data-ad-layout-key': adLayoutKey } : {})}
+        />
       </div>
     </aside>
   );

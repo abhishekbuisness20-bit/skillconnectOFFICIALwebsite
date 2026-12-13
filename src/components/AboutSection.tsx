@@ -4,6 +4,7 @@ import { Code2, Target, Lightbulb, UserCheck, ShieldCheck, ArrowUpRight, Shield,
 import { BRAND_CONFIG, ADMINISTRATION_MEMBERS } from '../data/websiteContent';
 import { useCMS } from '../context/CMSContext';
 import { getViewPath, handleSpaLinkClick } from '../utils/seoRouting';
+import { AnimatedSkillConnectLogo } from './AnimatedSkillConnectLogo';
 
 interface AboutSectionProps {
   onNavigate: (view: PageView) => void;
@@ -47,6 +48,9 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
             {activeConfig.about.introParagraph}
           </p>
         </div>
+
+        {/* Official SkillConnect Animated Brand Stage */}
+        <AnimatedSkillConnectLogo mode="about-stage" className="mb-12" />
 
         {/* 2-Column Grid: Founder Bio & Core Principles */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">

@@ -1,7 +1,20 @@
 import React, { useState, useEffect } from 'react';
-import { X, Send, Copy, Check, ShieldCheck, AlertCircle, Mail, User, Database, Loader2 } from 'lucide-react';
+import {
+  X,
+  Send,
+  Copy,
+  Check,
+  ShieldCheck,
+  AlertCircle,
+  User,
+  Database,
+  Loader2,
+} from 'lucide-react';
 import { BRAND_CONFIG, generateCustomerReport } from '../data/websiteContent';
 import { submitActivityReport } from '../services/firestoreService';
+import { EmailVerificationField } from './EmailVerificationField';
+import { PhoneInputField } from './PhoneInputField';
+import { validateEmailFormat, validateMobileNumber } from '../utils/validation';
 
 export interface CustomerModalConfig {
   isOpen: boolean;
@@ -15,9 +28,15 @@ interface CustomerActivityModalProps {
   onClose: () => void;
 }
 
-export const CustomerActivityModal: React.FC<CustomerActivityModalProps> = ({ config, onClose }) => {
+export const CustomerActivityModal: React.FC<CustomerActivityModalProps> = ({
+  config,
+  onClose,
+}) => {
   const [customerName, setCustomerName] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
+  const [isEmailVerified, setIsEmailVerified] = useState(false);
+  const [countryCode, setCountryCode] = useState('+91');
+  const [phoneNumber, setPhoneNumber] = useState('');
   const [details, setDetails] = useState('');
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
   const [copied, setCopied] = useState(false);
@@ -49,11 +68,19 @@ export const CustomerActivityModal: React.FC<CustomerActivityModalProps> = ({ co
 
   const validate = () => {
     const errs: { [key: string]: string } = {};
-    if (!customerName.trim()) errs.name = 'Please provide your full name.';
-    if (!customerEmail.trim()) {
-      errs.email = 'Please provide your email address.';
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail)) {
-      errs.email = 'Please enter a valid email address.';
+    if (!customerName.trim() || customerName.trim().length < 2) {
+      errs.name = 'Please provide your full name (minimum 2 characters).';
+    }
+    const emailCheck = validateEmailFormat(customerEmail);
+    if (!emailCheck.valid) {
+      errs.email = emailCheck.error || 'Please enter a valid email address.';
+    } else if (!isEmailVerified) {
+      errs.email =
+        'Email OTP verification required: Click "Send 6-Digit OTP" and verify your 6-digit code before submitting.';
+    }
+    const phoneCheck = validateMobileNumber(countryCode, phoneNumber);
+    if (!phoneCheck.valid) {
+      errs.phone = phoneCheck.error || 'A valid mobile number with country code is required.';
     }
     if (!details.trim() || details.trim().length < 5) {
       errs.details = 'Please provide brief details of your request (at least 5 characters).';
@@ -64,8 +91,10 @@ export const CustomerActivityModal: React.FC<CustomerActivityModalProps> = ({ co
 
   const handleSendReport = async (e: React.FormEvent) => {
     e.preventDefault();
+    setErrors({});
     if (!validate()) return;
 
+    const phoneCheck = validateMobileNumber(countryCode, phoneNumber);
     setIsSubmitting(true);
     try {
       await submitActivityReport({
@@ -73,35 +102,41 @@ export const CustomerActivityModal: React.FC<CustomerActivityModalProps> = ({ co
         targetFeature: config.targetFeature,
         customerName,
         customerEmail,
-        details,
+        phone: phoneCheck.e164,
+        details: `Mobile: ${phoneCheck.e164}\n${details}`,
       });
       setSavedToDb(true);
-    } catch (err) {
-      console.warn('Activity report Firestore sync notice:', err);
+
+      const report = generateCustomerReport({
+        actionType: config.actionType,
+        targetFeature: config.targetFeature,
+        customerName,
+        customerEmail,
+        details: `Verified Mobile: ${phoneCheck.e164}\n\n${details}`,
+      });
+
+      window.location.href = report.mailtoUrl;
+      setDispatched(true);
+    } catch (err: any) {
+      setErrors({
+        form:
+          err?.message ||
+          'Unable to submit request. Please ensure your email inbox is verified and your mobile number is valid.',
+      });
     } finally {
       setIsSubmitting(false);
     }
-
-    const report = generateCustomerReport({
-      actionType: config.actionType,
-      targetFeature: config.targetFeature,
-      customerName,
-      customerEmail,
-      details,
-    });
-
-    window.location.href = report.mailtoUrl;
-    setDispatched(true);
   };
 
   const handleCopyReport = () => {
     if (!validate()) return;
+    const phoneCheck = validateMobileNumber(countryCode, phoneNumber);
     const report = generateCustomerReport({
       actionType: config.actionType,
       targetFeature: config.targetFeature,
       customerName,
       customerEmail,
-      details,
+      details: `Verified Mobile: ${phoneCheck.e164}\n\n${details}`,
     });
 
     navigator.clipboard.writeText(report.body).then(() => {
@@ -143,12 +178,28 @@ export const CustomerActivityModal: React.FC<CustomerActivityModalProps> = ({ co
         </div>
 
         <form onSubmit={handleSendReport} className="space-y-4 text-xs" noValidate>
+          {errors.form && (
+            <div
+              role="alert"
+              className="p-3 bg-rose-950/40 border border-rose-500/30 rounded-xl text-rose-300 text-xs flex items-center gap-2"
+            >
+              <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{errors.form}</span>
+            </div>
+          )}
+
           <div>
-            <label htmlFor="customer-modal-name" className="block text-xs font-semibold text-slate-300 mb-1.5">
-              Your Full Name <span className="text-cyan-400" aria-hidden="true">*</span>
+            <label
+              htmlFor="customer-modal-name"
+              className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5"
+            >
+              Your Full Name <span className="text-rose-400">*</span>
             </label>
             <div className="relative">
-              <User className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" aria-hidden="true" />
+              <User
+                className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none"
+                aria-hidden="true"
+              />
               <input
                 id="customer-modal-name"
                 type="text"
@@ -158,44 +209,55 @@ export const CustomerActivityModal: React.FC<CustomerActivityModalProps> = ({ co
                 placeholder="e.g. Rahul Sharma"
                 aria-invalid={Boolean(errors.name)}
                 aria-describedby={errors.name ? 'customer-modal-name-error' : undefined}
-                className="w-full pl-10 pr-4 py-2.5 bg-slate-900/80 border border-white/10 rounded-xl text-sm text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400"
+                className="w-full pl-10 pr-4 py-2.5 bg-slate-950/90 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400"
               />
             </div>
             {errors.name && (
-              <p id="customer-modal-name-error" role="alert" className="text-[11px] text-rose-400 mt-1 flex items-center gap-1">
+              <p
+                id="customer-modal-name-error"
+                role="alert"
+                className="text-[11px] text-rose-400 mt-1 flex items-center gap-1"
+              >
                 <AlertCircle className="w-3 h-3 shrink-0" aria-hidden="true" /> {errors.name}
               </p>
             )}
           </div>
 
-          <div>
-            <label htmlFor="customer-modal-email" className="block text-xs font-semibold text-slate-300 mb-1.5">
-              Your Email Address <span className="text-cyan-400" aria-hidden="true">*</span>
-            </label>
-            <div className="relative">
-              <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" aria-hidden="true" />
-              <input
-                id="customer-modal-email"
-                type="email"
-                required
-                value={customerEmail}
-                onChange={(e) => setCustomerEmail(e.target.value)}
-                placeholder="you@domain.com"
-                aria-invalid={Boolean(errors.email)}
-                aria-describedby={errors.email ? 'customer-modal-email-error' : undefined}
-                className="w-full pl-10 pr-4 py-2.5 bg-slate-900/80 border border-white/10 rounded-xl text-sm text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400"
-              />
-            </div>
-            {errors.email && (
-              <p id="customer-modal-email-error" role="alert" className="text-[11px] text-rose-400 mt-1 flex items-center gap-1">
-                <AlertCircle className="w-3 h-3 shrink-0" aria-hidden="true" /> {errors.email}
-              </p>
-            )}
-          </div>
+          {/* Centralized 6-Digit Email OTP Verification */}
+          <EmailVerificationField
+            id="customer-modal-email"
+            formType="activity_report"
+            email={customerEmail}
+            onEmailChange={(val) => {
+              setCustomerEmail(val);
+              if (errors.email) setErrors((prev) => ({ ...prev, email: '' }));
+            }}
+            onVerificationChange={(verified) => {
+              setIsEmailVerified(verified);
+              if (verified && errors.email) setErrors((prev) => ({ ...prev, email: '' }));
+            }}
+            externalError={errors.email || null}
+          />
+
+          {/* Mandatory Mobile Number */}
+          <PhoneInputField
+            id="customer-modal-phone"
+            countryCode={countryCode}
+            onCountryCodeChange={setCountryCode}
+            phoneNumber={phoneNumber}
+            onPhoneNumberChange={(val) => {
+              setPhoneNumber(val);
+              if (errors.phone) setErrors((prev) => ({ ...prev, phone: '' }));
+            }}
+            externalError={errors.phone || null}
+          />
 
           <div>
-            <label htmlFor="customer-modal-details" className="block text-xs font-semibold text-slate-300 mb-1.5">
-              Request &amp; Collaboration Details <span className="text-cyan-400" aria-hidden="true">*</span>
+            <label
+              htmlFor="customer-modal-details"
+              className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5"
+            >
+              Request &amp; Collaboration Details <span className="text-rose-400">*</span>
             </label>
             <textarea
               id="customer-modal-details"
@@ -206,10 +268,14 @@ export const CustomerActivityModal: React.FC<CustomerActivityModalProps> = ({ co
               placeholder="Describe what you want to achieve, your offered skills, or questions for Abhishek Singh..."
               aria-invalid={Boolean(errors.details)}
               aria-describedby={errors.details ? 'customer-modal-details-error' : undefined}
-              className="w-full px-4 py-2.5 bg-slate-900/80 border border-white/10 rounded-xl text-sm text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400 resize-y"
+              className="w-full px-4 py-2.5 bg-slate-950/90 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400 resize-y"
             />
             {errors.details && (
-              <p id="customer-modal-details-error" role="alert" className="text-[11px] text-rose-400 mt-1 flex items-center gap-1">
+              <p
+                id="customer-modal-details-error"
+                role="alert"
+                className="text-[11px] text-rose-400 mt-1 flex items-center gap-1"
+              >
                 <AlertCircle className="w-3 h-3 shrink-0" aria-hidden="true" /> {errors.details}
               </p>
             )}
@@ -217,7 +283,7 @@ export const CustomerActivityModal: React.FC<CustomerActivityModalProps> = ({ co
 
           <div className="p-3 rounded-xl bg-cyan-950/40 border border-cyan-500/20 text-[11px] text-slate-300 leading-relaxed">
             <ShieldCheck className="w-4 h-4 text-cyan-400 inline mr-1 -mt-0.5" />
-            This report is dispatched directly to Founder & Developer Abhishek Singh at{' '}
+            This verified report is recorded in Firebase Firestore and dispatched directly to Founder &amp; Developer Abhishek Singh at{' '}
             <strong className="text-white font-mono">{BRAND_CONFIG.founderEmail}</strong>.
           </div>
 
@@ -230,12 +296,12 @@ export const CustomerActivityModal: React.FC<CustomerActivityModalProps> = ({ co
               {isSubmitting ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Syncing to Firestore...</span>
+                  <span>Verifying &amp; Syncing...</span>
                 </>
               ) : (
                 <>
                   <Send className="w-4 h-4" />
-                  <span>Send Report to Abhishek</span>
+                  <span>Send Verified Report</span>
                 </>
               )}
             </button>
@@ -251,17 +317,24 @@ export const CustomerActivityModal: React.FC<CustomerActivityModalProps> = ({ co
           </div>
 
           {savedToDb && (
-            <div role="status" className="p-3 bg-emerald-950/40 border border-emerald-500/30 rounded-xl text-xs text-emerald-300 flex items-start gap-2">
+            <div
+              role="status"
+              className="p-3 bg-emerald-950/40 border border-emerald-500/30 rounded-xl text-xs text-emerald-300 flex items-start gap-2"
+            >
               <Database className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
               <span>
-                Report registered into SkillConnect Cloud Firestore (<strong className="text-white">global-capsule-zbcxw</strong>) successfully.
+                Verified report and mobile contact registered into SkillConnect Cloud Firestore (
+                <strong className="text-white">global-capsule-zbcxw</strong>) successfully.
               </span>
             </div>
           )}
 
           {dispatched && (
-            <div role="status" className="p-3 bg-cyan-950/40 border border-cyan-500/30 rounded-xl text-xs text-cyan-200">
-              Your request was packaged into an official customer activity report and your email client was opened. Abhishek Singh will follow up with you directly.
+            <div
+              role="status"
+              className="p-3 bg-cyan-950/40 border border-cyan-500/30 rounded-xl text-xs text-cyan-200"
+            >
+              Your verified request was packaged into an official customer activity report and your email client was opened. Abhishek Singh will follow up with you directly.
             </div>
           )}
         </form>

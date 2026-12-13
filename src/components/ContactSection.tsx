@@ -1,14 +1,40 @@
 import React, { useState } from 'react';
 import { PageView } from '../types';
 import { BRAND_CONFIG } from '../data/websiteContent';
+import { OFFICIAL_URLS } from '../data/socialLinks';
 import { useCMS } from '../context/CMSContext';
-import { Mail, User, Send, Copy, Check, AlertCircle, MessageSquare, ShieldCheck, Instagram, Database, Loader2 } from 'lucide-react';
+import {
+  Mail,
+  User,
+  Send,
+  Copy,
+  Check,
+  AlertCircle,
+  MessageSquare,
+  ShieldCheck,
+  Instagram,
+  Database,
+  Loader2,
+  Briefcase,
+} from 'lucide-react';
 import { submitContactInquiry } from '../services/firestoreService';
+import { EmailVerificationField } from './EmailVerificationField';
+import { PhoneInputField } from './PhoneInputField';
+import { validateEmailFormat, validateMobileNumber } from '../utils/validation';
 
 interface ContactSectionProps {
   onNavigate?: (view: PageView) => void;
   isStandalonePage?: boolean;
 }
+
+const INQUIRY_TYPES = [
+  'General Enquiry',
+  'Business & Partnership Enquiry',
+  'Service Provider Onboarding Enquiry',
+  'Customer / Hiring Requirement',
+  'Job / Apprenticeship Application',
+  'Technical & Platform Support',
+];
 
 export const ContactSection: React.FC<ContactSectionProps> = ({
   isStandalonePage = false,
@@ -18,6 +44,10 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
   const { activeConfig } = useCMS();
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
+  const [isEmailVerified, setIsEmailVerified] = useState(false);
+  const [countryCode, setCountryCode] = useState('+91');
+  const [phoneNumber, setPhoneNumber] = useState('');
+  const [inquiryType, setInquiryType] = useState(INQUIRY_TYPES[0]);
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
 
@@ -29,12 +59,22 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
 
   const validate = () => {
     const newErrors: { [key: string]: string } = {};
-    if (!fullName.trim()) newErrors.fullName = 'Please enter your full name.';
-    if (!email.trim()) {
-      newErrors.email = 'Please provide an email address.';
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      newErrors.email = 'Please enter a valid email address.';
+    if (!fullName.trim() || fullName.trim().length < 2) {
+      newErrors.fullName = 'Please enter your full name (minimum 2 characters).';
     }
+    const emailResult = validateEmailFormat(email);
+    if (!emailResult.valid) {
+      newErrors.email = emailResult.error || 'Please enter a valid email address.';
+    } else if (!isEmailVerified) {
+      newErrors.email =
+        'Email OTP verification required: Click "Send 6-Digit OTP" and verify your 6-digit code before submitting.';
+    }
+
+    const phoneResult = validateMobileNumber(countryCode, phoneNumber);
+    if (!phoneResult.valid) {
+      newErrors.phone = phoneResult.error || 'A valid mobile number with country code is required.';
+    }
+
     if (!subject.trim()) newErrors.subject = 'Please specify a subject.';
     if (!message.trim() || message.trim().length < 10) {
       newErrors.message = 'Please provide a message with at least 10 characters.';
@@ -43,8 +83,13 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
     return Object.keys(newErrors).length === 0;
   };
 
+  const phoneValidation = validateMobileNumber(countryCode, phoneNumber);
+  const formattedPhone = phoneValidation.valid ? phoneValidation.e164 : `${countryCode}${phoneNumber}`;
+
   const formattedMessage = `Sender: ${fullName}
-Email: ${email}
+Email: ${email} (Verified Inbox Owner)
+Mobile: ${formattedPhone}
+Inquiry Category: ${inquiryType}
 Subject: ${subject}
 Date: ${new Date().toISOString()}
 
@@ -57,6 +102,7 @@ Recipient: Founder & Developer Abhishek Singh (${activeConfig.contact.founderEma
 
   const handleSendEmail = async (e: React.FormEvent) => {
     e.preventDefault();
+    setErrors({});
     if (!validate()) return;
 
     setIsSubmitting(true);
@@ -64,25 +110,31 @@ Recipient: Founder & Developer Abhishek Singh (${activeConfig.contact.founderEma
       await submitContactInquiry({
         fullName,
         email,
-        subject,
+        phone: formattedPhone,
+        inquiryType,
+        subject: `[${inquiryType}] ${subject.trim()}`,
         message,
       });
       setSavedToDb(true);
-    } catch (err) {
-      console.warn('Inquiry Firestore sync notice:', err);
+
+      // Construct mailto URL to founder
+      const mailtoUrl = `mailto:${activeConfig.contact.founderEmail}?subject=${encodeURIComponent(
+        `[SkillConnect ${inquiryType}] ${subject}`
+      )}&body=${encodeURIComponent(
+        `Hi Abhishek,\n\nName: ${fullName}\nVerified Email: ${email}\nMobile Number: ${formattedPhone}\nCategory: ${inquiryType}\n\nMessage:\n${message}\n\n---\nSent via SkillConnect Official Portal`
+      )}`;
+
+      window.location.href = mailtoUrl;
+      setDispatchTriggered(true);
+    } catch (err: any) {
+      setErrors({
+        form:
+          err?.message ||
+          'Unable to submit inquiry. Please verify your email inbox ownership and mobile number.',
+      });
     } finally {
       setIsSubmitting(false);
     }
-
-    // Construct mailto URL to founder
-    const mailtoUrl = `mailto:${activeConfig.contact.founderEmail}?subject=${encodeURIComponent(
-      `[SkillConnect Inquiry] ${subject}`
-    )}&body=${encodeURIComponent(
-      `Hi Abhishek,\n\nName: ${fullName}\nEmail: ${email}\n\nMessage:\n${message}\n\n---\nSent via SkillConnect Official Portal`
-    )}`;
-
-    window.location.href = mailtoUrl;
-    setDispatchTriggered(true);
   };
 
   const handleCopyClipboard = () => {
@@ -112,68 +164,127 @@ Recipient: Founder & Developer Abhishek Singh (${activeConfig.contact.founderEma
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
           {/* Left Column: Verified Contact Form */}
           <div className="lg:col-span-7 glass-card rounded-3xl p-6 sm:p-8 border border-cyan-500/20 shadow-2xl">
-            <SubHeadingTag className="text-lg font-bold text-white mb-2">Send an Inquiry</SubHeadingTag>
+            <SubHeadingTag className="text-lg font-bold text-white mb-2">
+              Send a Verified Inquiry
+            </SubHeadingTag>
             <p className="text-xs text-slate-300 mb-6">
-              Fill in your details below. You can dispatch directly through your default mail client or copy the formatted text.
+              Verify your email inbox ownership and enter your mandatory mobile number below to submit directly to SkillConnect Cloud Firestore and Founder Abhishek Singh.
             </p>
 
             <form onSubmit={handleSendEmail} noValidate className="space-y-4">
-              {/* Full Name */}
-              <div>
-                <label htmlFor="contact-full-name" className="block text-xs font-semibold text-slate-200 mb-1.5">
-                  Full Name <span className="text-cyan-400" aria-hidden="true">*</span>
-                </label>
-                <div className="relative">
-                  <User aria-hidden="true" className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                  <input
-                    id="contact-full-name"
-                    type="text"
-                    required
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    placeholder="e.g. Rahul Sharma"
-                    aria-invalid={Boolean(errors.fullName)}
-                    aria-describedby={errors.fullName ? 'contact-full-name-error' : undefined}
-                    className="w-full pl-10 pr-4 py-2.5 bg-slate-900/80 border border-white/10 rounded-xl text-sm text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 transition-colors"
-                  />
+              {errors.form && (
+                <div
+                  role="alert"
+                  className="p-3.5 rounded-xl bg-rose-950/50 border border-rose-500/40 text-xs text-rose-200 flex items-start gap-2"
+                >
+                  <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                  <span>{errors.form}</span>
                 </div>
-                {errors.fullName && (
-                  <p id="contact-full-name-error" role="alert" className="text-[11px] text-rose-300 mt-1 flex items-center gap-1">
-                    <AlertCircle className="w-3 h-3 shrink-0" aria-hidden="true" /> {errors.fullName}
-                  </p>
-                )}
+              )}
+
+              {/* Full Name & Inquiry Type */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label
+                    htmlFor="contact-full-name"
+                    className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5"
+                  >
+                    Full Name <span className="text-rose-400">*</span>
+                  </label>
+                  <div className="relative">
+                    <User
+                      aria-hidden="true"
+                      className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400"
+                    />
+                    <input
+                      id="contact-full-name"
+                      type="text"
+                      required
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                      placeholder="e.g. Rahul Sharma"
+                      aria-invalid={Boolean(errors.fullName)}
+                      aria-describedby={errors.fullName ? 'contact-full-name-error' : undefined}
+                      className="w-full pl-10 pr-4 py-3 bg-slate-950/90 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400 transition-colors"
+                    />
+                  </div>
+                  {errors.fullName && (
+                    <p
+                      id="contact-full-name-error"
+                      role="alert"
+                      className="text-xs text-rose-300 mt-1 flex items-center gap-1"
+                    >
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />{' '}
+                      {errors.fullName}
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="contact-inquiry-type"
+                    className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5"
+                  >
+                    Enquiry Category <span className="text-rose-400">*</span>
+                  </label>
+                  <div className="relative">
+                    <Briefcase
+                      aria-hidden="true"
+                      className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none"
+                    />
+                    <select
+                      id="contact-inquiry-type"
+                      value={inquiryType}
+                      onChange={(e) => setInquiryType(e.target.value)}
+                      className="w-full pl-10 pr-4 py-3 bg-slate-950/90 border border-slate-800 rounded-xl text-sm text-white focus:outline-none focus:border-cyan-400 transition-colors"
+                    >
+                      {INQUIRY_TYPES.map((t) => (
+                        <option key={t} value={t} className="bg-slate-950 text-white">
+                          {t}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
               </div>
 
-              {/* Email Address */}
-              <div>
-                <label htmlFor="contact-email" className="block text-xs font-semibold text-slate-200 mb-1.5">
-                  Your Email Address <span className="text-cyan-400" aria-hidden="true">*</span>
-                </label>
-                <div className="relative">
-                  <Mail aria-hidden="true" className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                  <input
-                    id="contact-email"
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@domain.com"
-                    aria-invalid={Boolean(errors.email)}
-                    aria-describedby={errors.email ? 'contact-email-error' : undefined}
-                    className="w-full pl-10 pr-4 py-2.5 bg-slate-900/80 border border-white/10 rounded-xl text-sm text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 transition-colors"
-                  />
-                </div>
-                {errors.email && (
-                  <p id="contact-email-error" role="alert" className="text-[11px] text-rose-300 mt-1 flex items-center gap-1">
-                    <AlertCircle className="w-3 h-3 shrink-0" aria-hidden="true" /> {errors.email}
-                  </p>
-                )}
-              </div>
+              {/* Centralized Email Ownership Verification */}
+              <EmailVerificationField
+                id="contact-email"
+                email={email}
+                onEmailChange={(val) => {
+                  setEmail(val);
+                  if (errors.email) setErrors((prev) => ({ ...prev, email: '' }));
+                }}
+                onVerificationChange={(verified) => {
+                  setIsEmailVerified(verified);
+                  if (verified && errors.email) {
+                    setErrors((prev) => ({ ...prev, email: '' }));
+                  }
+                }}
+                externalError={errors.email || null}
+              />
+
+              {/* Mandatory Mobile Number with Country Code */}
+              <PhoneInputField
+                id="contact-mobile"
+                countryCode={countryCode}
+                onCountryCodeChange={setCountryCode}
+                phoneNumber={phoneNumber}
+                onPhoneNumberChange={(val) => {
+                  setPhoneNumber(val);
+                  if (errors.phone) setErrors((prev) => ({ ...prev, phone: '' }));
+                }}
+                externalError={errors.phone || null}
+              />
 
               {/* Subject */}
               <div>
-                <label htmlFor="contact-subject" className="block text-xs font-semibold text-slate-200 mb-1.5">
-                  Subject <span className="text-cyan-400" aria-hidden="true">*</span>
+                <label
+                  htmlFor="contact-subject"
+                  className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5"
+                >
+                  Subject <span className="text-rose-400">*</span>
                 </label>
                 <input
                   id="contact-subject"
@@ -184,19 +295,27 @@ Recipient: Founder & Developer Abhishek Singh (${activeConfig.contact.founderEma
                   placeholder="e.g. Partnership inquiry / Platform beta question"
                   aria-invalid={Boolean(errors.subject)}
                   aria-describedby={errors.subject ? 'contact-subject-error' : undefined}
-                  className="w-full px-4 py-2.5 bg-slate-900/80 border border-white/10 rounded-xl text-sm text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 transition-colors"
+                  className="w-full px-4 py-3 bg-slate-950/90 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400 transition-colors"
                 />
                 {errors.subject && (
-                  <p id="contact-subject-error" role="alert" className="text-[11px] text-rose-300 mt-1 flex items-center gap-1">
-                    <AlertCircle className="w-3 h-3 shrink-0" aria-hidden="true" /> {errors.subject}
+                  <p
+                    id="contact-subject-error"
+                    role="alert"
+                    className="text-xs text-rose-300 mt-1 flex items-center gap-1"
+                  >
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />{' '}
+                    {errors.subject}
                   </p>
                 )}
               </div>
 
               {/* Message */}
               <div>
-                <label htmlFor="contact-message" className="block text-xs font-semibold text-slate-200 mb-1.5">
-                  Your Message <span className="text-cyan-400" aria-hidden="true">*</span>
+                <label
+                  htmlFor="contact-message"
+                  className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5"
+                >
+                  Your Message <span className="text-rose-400">*</span>
                 </label>
                 <textarea
                   id="contact-message"
@@ -207,11 +326,16 @@ Recipient: Founder & Developer Abhishek Singh (${activeConfig.contact.founderEma
                   placeholder="Describe your inquiry, feedback, or collaboration interest..."
                   aria-invalid={Boolean(errors.message)}
                   aria-describedby={errors.message ? 'contact-message-error' : undefined}
-                  className="w-full px-4 py-2.5 bg-slate-900/80 border border-white/10 rounded-xl text-sm text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 transition-colors resize-y"
+                  className="w-full px-4 py-3 bg-slate-950/90 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400 transition-colors resize-y"
                 />
                 {errors.message && (
-                  <p id="contact-message-error" role="alert" className="text-[11px] text-rose-300 mt-1 flex items-center gap-1">
-                    <AlertCircle className="w-3 h-3 shrink-0" aria-hidden="true" /> {errors.message}
+                  <p
+                    id="contact-message-error"
+                    role="alert"
+                    className="text-xs text-rose-300 mt-1 flex items-center gap-1"
+                  >
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />{' '}
+                    {errors.message}
                   </p>
                 )}
               </div>
@@ -226,12 +350,12 @@ Recipient: Founder & Developer Abhishek Singh (${activeConfig.contact.founderEma
                   {isSubmitting ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                      <span>Syncing & Dispatching...</span>
+                      <span>Verifying &amp; Dispatching...</span>
                     </>
                   ) : (
                     <>
                       <Send className="w-4 h-4" aria-hidden="true" />
-                      <span>Send Inquiry</span>
+                      <span>Send Verified Inquiry</span>
                     </>
                   )}
                 </button>
@@ -241,25 +365,38 @@ Recipient: Founder & Developer Abhishek Singh (${activeConfig.contact.founderEma
                   onClick={handleCopyClipboard}
                   className="px-5 py-3 rounded-xl font-semibold text-xs uppercase tracking-wider text-slate-200 glass-card hover:text-white hover:border-cyan-400/40 transition-all flex items-center justify-center gap-2 cursor-pointer"
                 >
-                  {copied ? <Check className="w-4 h-4 text-emerald-400" aria-hidden="true" /> : <Copy className="w-4 h-4" aria-hidden="true" />}
+                  {copied ? (
+                    <Check className="w-4 h-4 text-emerald-400" aria-hidden="true" />
+                  ) : (
+                    <Copy className="w-4 h-4" aria-hidden="true" />
+                  )}
                   <span>{copied ? 'Copied to Clipboard' : 'Copy Message Text'}</span>
                 </button>
               </div>
 
               {savedToDb && (
-                <div role="status" className="p-3 bg-emerald-950/40 border border-emerald-500/30 rounded-xl text-xs text-emerald-200 flex items-start gap-2">
+                <div
+                  role="status"
+                  className="p-3 bg-emerald-950/40 border border-emerald-500/30 rounded-xl text-xs text-emerald-200 flex items-start gap-2"
+                >
                   <Database className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
                   <span>
-                    Inquiry secured in SkillConnect Cloud Firestore (<strong className="text-white">global-capsule-zbcxw</strong>) and queued for verification.
+                    Verified inquiry and mobile number secured in SkillConnect Cloud Firestore (
+                    <strong className="text-white">global-capsule-zbcxw</strong>) with verified email ownership timestamp.
                   </span>
                 </div>
               )}
 
               {dispatchTriggered && (
-                <div role="status" className="p-3 bg-cyan-950/40 border border-cyan-500/30 rounded-xl text-xs text-cyan-200 flex items-start gap-2">
+                <div
+                  role="status"
+                  className="p-3 bg-cyan-950/40 border border-cyan-500/30 rounded-xl text-xs text-cyan-200 flex items-start gap-2"
+                >
                   <ShieldCheck className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" aria-hidden="true" />
                   <span>
-                    Your email client was triggered with your prefilled inquiry addressed to Abhishek Singh (<strong className="text-white">{activeConfig.contact.founderEmail}</strong>). If your mail application did not open automatically, click <strong>"Copy Message Text"</strong> and send it directly.
+                    Your email client was triggered with your prefilled inquiry addressed to Abhishek Singh (
+                    <strong className="text-white">{activeConfig.contact.founderEmail}</strong>). If your mail application did not open automatically, click{' '}
+                    <strong>&quot;Copy Message Text&quot;</strong> and send it directly.
                   </span>
                 </div>
               )}
@@ -269,9 +406,12 @@ Recipient: Founder & Developer Abhishek Singh (${activeConfig.contact.founderEma
           {/* Right Column: Founder Direct Coordinates & Response SLA */}
           <div className="lg:col-span-5 space-y-6">
             <div className="glass-panel rounded-3xl p-6 sm:p-8 border border-purple-500/20">
-              <SubHeadingTag className="text-base font-bold text-white mb-2">Direct Founder Contact</SubHeadingTag>
+              <SubHeadingTag className="text-base font-bold text-white mb-2">
+                Direct Founder Contact
+              </SubHeadingTag>
               <p className="text-xs text-slate-300 leading-relaxed mb-6">
-                SkillConnect is currently in active pre-launch engineering. Abhishek Singh personally reviews and answers all legitimate correspondence.
+                SkillConnect is currently in active pre-launch engineering ahead of our{' '}
+                <strong className="text-white">1 January 2027</strong> launch. Abhishek Singh personally reviews and answers all verified correspondence.
               </p>
 
               <div className="space-y-4 text-xs">
@@ -279,13 +419,13 @@ Recipient: Founder & Developer Abhishek Singh (${activeConfig.contact.founderEma
                   <Mail className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
                   <div>
                     <span className="text-slate-400 block text-[10px] uppercase font-mono">
-                      Official Email Address
+                      Official SkillConnect Gmail
                     </span>
                     <a
-                      href={`mailto:${activeConfig.contact.founderEmail}`}
+                      href={OFFICIAL_URLS.gmailMailto}
                       className="text-white hover:text-cyan-300 font-mono text-xs transition-colors"
                     >
-                      {activeConfig.contact.founderEmail}
+                      {OFFICIAL_URLS.gmailAddress}
                     </a>
                   </div>
                 </div>
@@ -294,7 +434,7 @@ Recipient: Founder & Developer Abhishek Singh (${activeConfig.contact.founderEma
                   <User className="w-4 h-4 text-purple-400 shrink-0 mt-0.5" />
                   <div>
                     <span className="text-slate-400 block text-[10px] uppercase font-mono">
-                      Lead Contact & Role
+                      Lead Contact &amp; Role
                     </span>
                     <span className="text-white font-medium">
                       {BRAND_CONFIG.founder} · {BRAND_CONFIG.founderRole}
@@ -309,12 +449,12 @@ Recipient: Founder & Developer Abhishek Singh (${activeConfig.contact.founderEma
                       Official Platform Instagram
                     </span>
                     <a
-                      href={activeConfig.contact.platformInstagramUrl}
+                      href={OFFICIAL_URLS.instagram}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="text-white hover:text-pink-300 font-mono text-xs transition-colors inline-flex items-center gap-1"
                     >
-                      @skillconnectofficiall
+                      @skillconnectofficial
                     </a>
                   </div>
                 </div>
@@ -323,7 +463,7 @@ Recipient: Founder & Developer Abhishek Singh (${activeConfig.contact.founderEma
                   <Instagram className="w-4 h-4 text-pink-400 shrink-0 mt-0.5" />
                   <div>
                     <span className="text-slate-400 block text-[10px] uppercase font-mono">
-                      Founder & Developer Instagram
+                      Founder &amp; Developer Instagram
                     </span>
                     <a
                       href={activeConfig.contact.founderInstagramUrl}
@@ -342,9 +482,7 @@ Recipient: Founder & Developer Abhishek Singh (${activeConfig.contact.founderEma
                     <span className="text-slate-400 block text-[10px] uppercase font-mono">
                       Expected Response SLA
                     </span>
-                    <span className="text-slate-300">
-                      {activeConfig.contact.responseSla}
-                    </span>
+                    <span className="text-slate-300">{activeConfig.contact.responseSla}</span>
                   </div>
                 </div>
               </div>
@@ -352,8 +490,10 @@ Recipient: Founder & Developer Abhishek Singh (${activeConfig.contact.founderEma
 
             {/* Zero Fake Submission Guarantee */}
             <div className="glass-card rounded-2xl p-5 border border-white/5 text-xs text-slate-400">
-              <strong className="text-slate-200 block mb-1">Authentic Communication Architecture</strong>
-              Unlike templates that display simulated "Thank you!" messages into a void, SkillConnect connects you directly to the engineer behind the platform.
+              <strong className="text-slate-200 block mb-1">
+                Verified Inbox &amp; Mobile Security
+              </strong>
+              Every submission requires real email ownership verification and a validated mobile number to prevent spam, impersonation, and unverified inquiries.
             </div>
           </div>
         </div>

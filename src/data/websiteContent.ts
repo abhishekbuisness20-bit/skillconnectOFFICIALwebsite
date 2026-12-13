@@ -36,28 +36,46 @@ export const ADMINISTRATION_MEMBERS: AdministrationMember[] = [
   },
 ];
 
+export const MARKETPLACE_CATEGORIES = [
+  'Graphic Design',
+  'Website Development',
+  'Video Editing',
+  'Digital Marketing',
+  'Content Creation',
+  'Photography',
+  'Software & Technology',
+  'Business & Professional Services',
+] as const;
+
 export const BRAND_CONFIG = {
   name: 'SkillConnect Official',
   shortName: 'SkillConnect',
-  tagline: 'Building Skills. Connecting Opportunities.',
-  mainHeading: 'Discover Skills. Connect Opportunities.',
+  tagline: 'Connecting Skills. Creating Opportunities.',
+  mainHeading: 'Discover Verified Skills. Connect Real Opportunities.',
   seoTitle: 'SkillConnect Official – Skill-Based Services Marketplace in India',
   description:
     'SkillConnect Official is an independent Indian skill-based services marketplace connecting customers, skilled service providers and companies across India. Conceived and engineered by Abhishek Singh.',
   founder: 'Abhishek Singh',
   founderEmail: 'singhabhishek83072@gmail.com',
+  officialEmail: 'skillconnectofficiall@gmail.com',
   founderRole: 'Founder & Developer',
   founderInstagramUrl: 'https://www.instagram.com/abhishek_skillconnect?rpxt=MTFrM3l5b212OWpieA==',
   founderInstagramHandle: '@abhishek_skillconnect',
   administrationMembers: ADMINISTRATION_MEMBERS,
   country: 'India',
   officialDomain: 'https://skillconnectofficial.cloud.run',
-  instagramUrl: 'https://www.instagram.com/skillconnectofficiall',
-  launchDateString: '8 November 2026',
-  // Official launch timestamp: Nov 8, 2026 00:00:00 UTC
-  launchTimestamp: new Date('2026-11-08T00:00:00Z').getTime(),
+  instagramUrl: 'https://www.instagram.com/skillconnectofficial?cnvx=MXRieG5tenk2bDZpMg==',
+  launchDateString: '1 January 2027',
+  launchHeadline: 'SKILLCONNECT IS COMING ON 1 JANUARY 2027',
+  launchSubheading: 'New Year. New Opportunities. One Connected Skill Marketplace.',
+  launchDescription:
+    'SkillConnect is preparing to connect customers, companies and verified service providers across India. Our platform is working towards its 1 January 2027 launch.',
+  androidLaunchBanner: 'ANDROID APP — PLANNED GOOGLE PLAY STORE LAUNCH | 1 JANUARY 2027',
+  // Planned launch target: 1 January 2027 (never claim live on Play Store before actual listing release)
+  launchTimestamp: new Date('2027-01-01T00:00:00Z').getTime(),
+  isPlayStoreLive: false,
   playStoreUrl: 'https://play.google.com/store/apps/details?id=com.skillconnect.app',
-  logoPath: '/assets/aistudio/WhatsApp_Image_2026-10-30_at_7.22.18_PM_0b89498a.jpeg',
+  logoPath: '/assets/aistudio/1000012479_caa55191.png',
 };
 
 export interface CustomerActivityPayload {
@@ -203,7 +221,7 @@ export const LEGAL_TEXTS = {
       },
       {
         heading: '3. Purpose of Processing',
-        body: 'Collected contact information is used exclusively to respond to your technical inquiries, coordinate launch invitations for 8 November 2026, and execute verified account operations such as account deletion.',
+        body: 'Collected contact information is used exclusively to respond to your technical inquiries, coordinate launch invitations for 1 January 2027, and execute verified account operations such as account deletion.',
       },
       {
         heading: '4. Third-Party Sharing & Storage',
@@ -217,7 +235,7 @@ export const LEGAL_TEXTS = {
   },
   termsConditions: {
     title: 'Terms & Conditions',
-    lastUpdated: 'October 30, 2026',
+    lastUpdated: 'November 24, 2026',
     sections: [
       {
         heading: '1. Acceptance of Terms',
@@ -225,7 +243,7 @@ export const LEGAL_TEXTS = {
       },
       {
         heading: '2. Platform Purpose & Scope',
-        body: 'SkillConnect is an informational and technological platform under active engineering, slated for official launch on 8 November 2026. All platform previews, mockups, and roadmap milestones are descriptive of planned features and subject to continuous architectural refinement.',
+        body: 'SkillConnect is an informational and technological platform under active engineering, working towards its 1 January 2027 launch. All platform previews, mockups, and roadmap milestones are descriptive of planned features and subject to continuous architectural refinement.',
       },
       {
         heading: '3. Intellectual Property Rights',
@@ -243,7 +261,7 @@ export const LEGAL_TEXTS = {
   },
   disclaimer: {
     title: 'Disclaimer',
-    lastUpdated: 'October 30, 2026',
+    lastUpdated: 'November 24, 2026',
     sections: [
       {
         heading: '1. No Employment or Commercial Guarantee',
@@ -255,7 +273,7 @@ export const LEGAL_TEXTS = {
       },
       {
         heading: '3. Launch Schedule & Feature Availability',
-        body: 'The targeted launch date of 8 November 2026 represents our official engineering milestone. Features denoted as "In Development" are subject to iterative testing and release rollouts.',
+        body: 'The targeted launch milestone of 1 January 2027 represents our planned engineering release window. Features denoted as "In Development" are subject to iterative testing and release rollouts.',
       },
     ],
   },

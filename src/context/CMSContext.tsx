@@ -13,6 +13,9 @@ import {
   auth,
   db,
   AUTHORIZED_FOUNDER_ID,
+  AUTHORIZED_FOUNDER_PUBLIC_EMAIL,
+  AUTHORIZED_FOUNDER_FIREBASE_EMAIL,
+  AUTHORIZED_FOUNDER_UID,
   signInFounderWithIdAndPassword,
   onIdTokenChanged,
 } from '../lib/firebase';
@@ -23,6 +26,11 @@ import {
   recordWebsitePageView,
   fetchWebsiteTrafficAnalytics,
 } from '../services/cmsService';
+import {
+  subscribeToApprovedPublicProfiles,
+  syncPublishedProfileForProvider,
+  type PublishedProviderProfile,
+} from '../services/profilePublishingService';
 import { resolveViewFromLocation } from '../utils/seoRouting';
 import {
   CMSSiteConfigData,
@@ -52,6 +60,7 @@ interface CMSContextValue {
   publicBanners: CMSBannerItem[];
   publicAnnouncements: CMSAnnouncementItem[];
   publicEvents: CMSEventItem[];
+  publishedProfiles: PublishedProviderProfile[];
   allBanners: CMSBannerItem[];
   allAnnouncements: CMSAnnouncementItem[];
   allEvents: CMSEventItem[];
@@ -73,13 +82,32 @@ interface CMSContextValue {
 
 const CMSContext = createContext<CMSContextValue | undefined>(undefined);
 
+function normalizeLegacyDateString(value?: string): string {
+  if (!value) return DEFAULT_CMS_SITE_CONFIG.homepage.launchDateString;
+  return /nov(ember)?\s*8|8\s*nov(ember)?\s*2026|^jan(uary)?\s*2027$/i.test(value.trim())
+    ? '1 January 2027'
+    : value;
+}
+
 function mergeWithDefaultConfig(incoming?: Partial<CMSSiteConfigData> | null): CMSSiteConfigData {
   if (!incoming) return DEFAULT_CMS_SITE_CONFIG;
+  const incomingLine1 = incoming.homepage?.mainHeadingLine1;
+  const incomingHighlight = incoming.homepage?.mainHeadingHighlight;
+  const isLegacyDefaultHeading =
+    incomingLine1 === 'Discover Skills.' && incomingHighlight === 'Connect Opportunities.';
+
   return {
     status: incoming.status || 'published',
     homepage: {
       ...DEFAULT_CMS_SITE_CONFIG.homepage,
       ...(incoming.homepage || {}),
+      mainHeadingLine1: isLegacyDefaultHeading
+        ? DEFAULT_CMS_SITE_CONFIG.homepage.mainHeadingLine1
+        : incomingLine1 || DEFAULT_CMS_SITE_CONFIG.homepage.mainHeadingLine1,
+      mainHeadingHighlight: isLegacyDefaultHeading
+        ? DEFAULT_CMS_SITE_CONFIG.homepage.mainHeadingHighlight
+        : incomingHighlight || DEFAULT_CMS_SITE_CONFIG.homepage.mainHeadingHighlight,
+      launchDateString: normalizeLegacyDateString(incoming.homepage?.launchDateString),
       sections:
         Array.isArray(incoming.homepage?.sections) && incoming.homepage!.sections.length > 0
           ? incoming.homepage!.sections
@@ -165,6 +193,7 @@ export const CMSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [publicBanners, setPublicBanners] = useState<CMSBannerItem[]>([]);
   const [publicAnnouncements, setPublicAnnouncements] = useState<CMSAnnouncementItem[]>([]);
   const [publicEvents, setPublicEvents] = useState<CMSEventItem[]>([]);
+  const [publishedProfiles, setPublishedProfiles] = useState<PublishedProviderProfile[]>([]);
 
   const [allBanners, setAllBanners] = useState<CMSBannerItem[]>([]);
   const [allAnnouncements, setAllAnnouncements] = useState<CMSAnnouncementItem[]>([]);
@@ -183,7 +212,7 @@ export const CMSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     lastPath?: string;
   }>({ totalPageViews: 1, uniqueSessions: 1, lastPath: 'home' });
 
-  // Subscribe to public published site_published config and public collections
+  // Subscribe to public published site_published config and public collections (including real-time approved profiles)
   useEffect(() => {
     recordWebsitePageView(
       typeof window !== 'undefined'
@@ -238,11 +267,19 @@ export const CMSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       () => {}
     );
 
+    const unsubProfiles = subscribeToApprovedPublicProfiles(
+      (approvedList) => {
+        setPublishedProfiles(approvedList);
+      },
+      () => {}
+    );
+
     return () => {
       unsubConfig();
       unsubBanners();
       unsubAnnouncements();
       unsubEvents();
+      unsubProfiles();
     };
   }, []);
 
@@ -356,11 +393,26 @@ export const CMSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } catch {}
   }, [isFounderAuthorized]);
 
-  // Monitor Firebase Auth state & token lifecycle, verifying Founder authorization on backend
+  // Monitor Firebase Auth state & token lifecycle, verifying Founder authorization only for candidate Founder accounts
+  // without signing out regular public visitors who verify their email inbox for public form submissions.
   useEffect(() => {
     const unsubscribe = onIdTokenChanged(auth, async (currentUser) => {
       setUser(currentUser);
       if (!currentUser) {
+        setIsFounderAuthorized(false);
+        setPreviewDraftMode(false);
+        setAuthChecking(false);
+        return;
+      }
+
+      const normalizedEmail = (currentUser.email || '').trim().toLowerCase();
+      const isCandidateFounder =
+        currentUser.uid === AUTHORIZED_FOUNDER_UID ||
+        normalizedEmail === AUTHORIZED_FOUNDER_FIREBASE_EMAIL.toLowerCase() ||
+        normalizedEmail === AUTHORIZED_FOUNDER_PUBLIC_EMAIL.toLowerCase();
+
+      if (!isCandidateFounder) {
+        // Visitor signed in solely for public form email ownership verification
         setIsFounderAuthorized(false);
         setPreviewDraftMode(false);
         setAuthChecking(false);
@@ -375,8 +427,6 @@ export const CMSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       } else {
         setIsFounderAuthorized(false);
         setPreviewDraftMode(false);
-        setAuthError(result.reason || 'Unauthorized account.');
-        await signOut(auth).catch(() => {});
       }
       setAuthChecking(false);
     });
@@ -385,9 +435,30 @@ export const CMSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   useEffect(() => {
-    if (isFounderAuthorized) {
-      refreshFounderCollections();
-    }
+    if (!isFounderAuthorized) return;
+    refreshFounderCollections();
+
+    // Real-time synchronization of submitted provider profiles for instant CMS approval updates
+    const unsubProviders = onSnapshot(
+      collection(db, 'service_providers'),
+      (snap) => {
+        const pList: Array<Record<string, any>> = [];
+        snap.forEach((d) => {
+          const data = d.data();
+          pList.push({ id: d.id, ...data });
+          // Ensure any previously approved provider profile is automatically published to /published_profiles/{id}
+          if (data.status === 'approved' || data.status === 'active') {
+            syncPublishedProfileForProvider(d.id, data, 'approved').catch(() => {});
+          }
+        });
+        setServiceProviders(pList);
+      },
+      () => {}
+    );
+
+    return () => {
+      unsubProviders();
+    };
   }, [isFounderAuthorized, refreshFounderCollections]);
 
   const signInAsFounder = async (founderId: string, password: string): Promise<boolean> => {
@@ -467,6 +538,7 @@ export const CMSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         publicAnnouncements:
           isFounderAuthorized && previewDraftMode ? allAnnouncements : publicAnnouncements,
         publicEvents: isFounderAuthorized && previewDraftMode ? allEvents : publicEvents,
+        publishedProfiles,
         allBanners,
         allAnnouncements,
         allEvents,

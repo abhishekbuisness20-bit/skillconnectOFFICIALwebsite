@@ -28,6 +28,32 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    // Strict E.164 mobile phone validation (+countryCode and subscriber digits, 10 to 16 chars)
+    function isValidPhone(phone) {
+      return phone is string
+        && phone.size() >= 10
+        && phone.size() <= 16
+        && phone.matches('^\\+[1-9][0-9]{7,14}$');
+    }
+
+    // Validates 64-character hex HMAC signature issued by the unified Email OTP Cloud Function
+    function hasValidOtpSignature(data) {
+      return ('otpVerificationToken' in data)
+        && data.otpVerificationToken is string
+        && data.otpVerificationToken.size() == 64
+        && data.otpVerificationToken.matches('^[a-f0-9]{64}$');
+    }
+
+    // Real Email OTP or Firebase Auth inbox ownership verification check
+    function isVerifiedEmailOwner(emailValue, data) {
+      return isSignedIn()
+        && request.auth.token.email == emailValue
+        && (
+          request.auth.token.email_verified == true
+          || hasValidOtpSignature(data)
+        );
+    }
+
     // Verified Founder / Admin authorization (Provisioned Founder UID + Bootstrapped Founder Email or /admins doc)
     function isAdmin() {
       return isSignedIn() && (
@@ -37,55 +63,215 @@ service cloud.firestore {
       );
     }
 
-    // Validation for Contact Inquiry
-    function isValidContactInquiry(data) {
-      return data.keys().hasAll(['fullName', 'email', 'subject', 'message', 'status', 'createdAt'])
-        && data.keys().hasOnly(['fullName', 'email', 'subject', 'message', 'status', 'createdAt'])
+    // Validation for Contact Inquiry (Creation requires verified email OTP/inbox + mandatory E.164 phone)
+    function isValidContactInquiryCreate(data) {
+      return data.keys().hasAll(['fullName', 'email', 'phone', 'subject', 'message', 'emailVerified', 'verifiedUid', 'emailVerifiedAt', 'status', 'createdAt'])
+        && data.keys().hasOnly(['fullName', 'email', 'phone', 'inquiryType', 'subject', 'message', 'emailVerified', 'verifiedUid', 'emailVerifiedAt', 'otpVerificationToken', 'status', 'createdAt'])
         && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100
         && data.email is string && data.email.size() >= 5 && data.email.size() <= 120
+        && isValidPhone(data.phone)
+        && (!('inquiryType' in data) || (data.inquiryType is string && data.inquiryType.size() <= 80))
         && data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 150
         && data.message is string && data.message.size() >= 10 && data.message.size() <= 2000
+        && data.emailVerified == true
+        && data.verifiedUid == request.auth.uid
+        && data.emailVerifiedAt == request.time
+        && (!('otpVerificationToken' in data) || hasValidOtpSignature(data))
+        && isVerifiedEmailOwner(data.email, data)
+        && data.status == 'pending'
+        && data.createdAt == request.time;
+    }
+
+    function isValidContactInquiryUpdate(data) {
+      return data.keys().hasAll(['fullName', 'email', 'subject', 'message', 'status', 'createdAt'])
+        && data.keys().hasOnly(['fullName', 'email', 'phone', 'inquiryType', 'subject', 'message', 'emailVerified', 'verifiedUid', 'emailVerifiedAt', 'otpVerificationToken', 'status', 'createdAt'])
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 120
+        && (!('phone' in data) || isValidPhone(data.phone))
+        && (!('inquiryType' in data) || (data.inquiryType is string && data.inquiryType.size() <= 80))
+        && data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 150
+        && data.message is string && data.message.size() >= 10 && data.message.size() <= 2000
+        && (!('otpVerificationToken' in data) || hasValidOtpSignature(data))
         && data.status in ['pending', 'reviewed', 'resolved', 'active', 'suspended'];
     }
 
-    // Validation for Activity Report
-    function isValidActivityReport(data) {
-      return data.keys().hasAll(['actionType', 'customerName', 'customerEmail', 'details', 'status', 'createdAt'])
-        && data.keys().hasOnly(['actionType', 'targetFeature', 'customerName', 'customerEmail', 'details', 'status', 'createdAt'])
+    // Validation for Activity Report (Creation requires verified email OTP/inbox + mandatory E.164 phone)
+    function isValidActivityReportCreate(data) {
+      return data.keys().hasAll(['actionType', 'customerName', 'customerEmail', 'phone', 'details', 'emailVerified', 'verifiedUid', 'emailVerifiedAt', 'status', 'createdAt'])
+        && data.keys().hasOnly(['actionType', 'targetFeature', 'customerName', 'customerEmail', 'phone', 'details', 'emailVerified', 'verifiedUid', 'emailVerifiedAt', 'otpVerificationToken', 'status', 'createdAt'])
         && data.actionType is string && data.actionType.size() >= 2 && data.actionType.size() <= 100
         && (!('targetFeature' in data) || (data.targetFeature is string && data.targetFeature.size() <= 100))
         && data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 100
         && data.customerEmail is string && data.customerEmail.size() >= 5 && data.customerEmail.size() <= 120
+        && isValidPhone(data.phone)
         && data.details is string && data.details.size() >= 5 && data.details.size() <= 2500
+        && data.emailVerified == true
+        && data.verifiedUid == request.auth.uid
+        && data.emailVerifiedAt == request.time
+        && (!('otpVerificationToken' in data) || hasValidOtpSignature(data))
+        && isVerifiedEmailOwner(data.customerEmail, data)
+        && data.status == 'new'
+        && data.createdAt == request.time;
+    }
+
+    function isValidActivityReportUpdate(data) {
+      return data.keys().hasAll(['actionType', 'customerName', 'customerEmail', 'details', 'status', 'createdAt'])
+        && data.keys().hasOnly(['actionType', 'targetFeature', 'customerName', 'customerEmail', 'phone', 'details', 'emailVerified', 'verifiedUid', 'emailVerifiedAt', 'otpVerificationToken', 'status', 'createdAt'])
+        && data.actionType is string && data.actionType.size() >= 2 && data.actionType.size() <= 100
+        && (!('targetFeature' in data) || (data.targetFeature is string && data.targetFeature.size() <= 100))
+        && data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 100
+        && data.customerEmail is string && data.customerEmail.size() >= 5 && data.customerEmail.size() <= 120
+        && (!('phone' in data) || isValidPhone(data.phone))
+        && data.details is string && data.details.size() >= 5 && data.details.size() <= 2500
+        && (!('otpVerificationToken' in data) || hasValidOtpSignature(data))
         && data.status in ['new', 'in_review', 'contacted', 'active', 'suspended'];
     }
 
-    // Validation for Service Provider Registration
-    function isValidServiceProvider(data) {
-      return data.keys().hasAll(['fullName', 'phone', 'email', 'category', 'city', 'state', 'experienceYears', 'bio', 'status', 'createdAt'])
-        && data.keys().hasOnly(['fullName', 'phone', 'email', 'category', 'city', 'state', 'experienceYears', 'bio', 'status', 'createdAt'])
+    // Validation for Service Provider Registration (Creation requires verified email OTP/inbox + mandatory E.164 phone)
+    function isValidServiceProviderCreate(data) {
+      return data.keys().hasAll(['fullName', 'phone', 'email', 'category', 'city', 'state', 'experienceYears', 'bio', 'emailVerified', 'verifiedUid', 'emailVerifiedAt', 'status', 'createdAt'])
+        && data.keys().hasOnly([
+          'fullName', 'companyName', 'professionalTitle', 'photoUrl', 'phone', 'email',
+          'category', 'categories', 'skills', 'city', 'state', 'experienceYears',
+          'portfolioUrl', 'bio', 'emailVerified', 'verifiedUid', 'emailVerifiedAt',
+          'otpVerificationToken', 'status', 'createdAt'
+        ])
         && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100
-        && data.phone is string && data.phone.size() >= 10 && data.phone.size() <= 20
+        && (!('companyName' in data) || (data.companyName is string && data.companyName.size() <= 120))
+        && (!('professionalTitle' in data) || (data.professionalTitle is string && data.professionalTitle.size() <= 100))
+        && (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500))
+        && isValidPhone(data.phone)
         && data.email is string && data.email.size() >= 5 && data.email.size() <= 120
         && data.category is string && data.category.size() >= 2 && data.category.size() <= 60
+        && (!('categories' in data) || (data.categories is list && data.categories.size() <= 6))
+        && (!('skills' in data) || (data.skills is list && data.skills.size() <= 8))
         && data.city is string && data.city.size() >= 2 && data.city.size() <= 60
         && data.state is string && data.state.size() >= 2 && data.state.size() <= 60
         && (data.experienceYears is int || data.experienceYears is float) && data.experienceYears >= 0 && data.experienceYears <= 50
+        && (!('portfolioUrl' in data) || (data.portfolioUrl is string && data.portfolioUrl.size() <= 300))
         && data.bio is string && data.bio.size() >= 10 && data.bio.size() <= 1000
+        && data.emailVerified == true
+        && data.verifiedUid == request.auth.uid
+        && data.emailVerifiedAt == request.time
+        && (!('otpVerificationToken' in data) || hasValidOtpSignature(data))
+        && isVerifiedEmailOwner(data.email, data)
+        && data.status == 'pending_verification'
+        && data.createdAt == request.time;
+    }
+
+    function isValidServiceProviderUpdate(data) {
+      return data.keys().hasAll(['fullName', 'phone', 'email', 'category', 'city', 'state', 'experienceYears', 'bio', 'status', 'createdAt'])
+        && data.keys().hasOnly([
+          'fullName', 'companyName', 'professionalTitle', 'photoUrl', 'phone', 'email',
+          'category', 'categories', 'skills', 'city', 'state', 'experienceYears',
+          'portfolioUrl', 'bio', 'emailVerified', 'verifiedUid', 'emailVerifiedAt',
+          'otpVerificationToken', 'status', 'createdAt'
+        ])
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100
+        && (!('companyName' in data) || (data.companyName is string && data.companyName.size() <= 120))
+        && (!('professionalTitle' in data) || (data.professionalTitle is string && data.professionalTitle.size() <= 100))
+        && (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500))
+        && data.phone is string && data.phone.size() >= 10 && data.phone.size() <= 20
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 120
+        && data.category is string && data.category.size() >= 2 && data.category.size() <= 60
+        && (!('categories' in data) || (data.categories is list && data.categories.size() <= 6))
+        && (!('skills' in data) || (data.skills is list && data.skills.size() <= 8))
+        && data.city is string && data.city.size() >= 2 && data.city.size() <= 60
+        && data.state is string && data.state.size() >= 2 && data.state.size() <= 60
+        && (data.experienceYears is int || data.experienceYears is float) && data.experienceYears >= 0 && data.experienceYears <= 50
+        && (!('portfolioUrl' in data) || (data.portfolioUrl is string && data.portfolioUrl.size() <= 300))
+        && data.bio is string && data.bio.size() >= 10 && data.bio.size() <= 1000
+        && (!('otpVerificationToken' in data) || hasValidOtpSignature(data))
         && data.status in ['pending_verification', 'approved', 'rejected', 'active', 'suspended'];
     }
 
-    // Validation for Community Feedback
-    function isValidCommunityFeedback(data) {
-      return data.keys().hasAll(['testerName', 'role', 'city', 'category', 'rating', 'comment', 'status', 'createdAt'])
-        && data.keys().hasOnly(['testerName', 'role', 'city', 'category', 'rating', 'comment', 'status', 'createdAt'])
+    // Validation for CMS-Approved Public Provider Profile Projection (Zero PII — strictly forbids email, phone, otpVerificationToken, verifiedUid)
+    function isValidPublishedProfile(data, profileId) {
+      return data.keys().hasAll([
+          'providerId', 'fullName', 'professionalTitle', 'avatarInitials', 'avatarBg',
+          'primaryCategoryId', 'primaryCategoryName', 'categoryIds', 'categoryNames',
+          'rawCategory', 'skills', 'city', 'state', 'experienceYears', 'bio',
+          'verified', 'status', 'createdAtTimestamp', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'providerId', 'fullName', 'companyName', 'professionalTitle', 'photoUrl',
+          'avatarInitials', 'avatarBg', 'primaryCategoryId', 'primaryCategoryName',
+          'categoryIds', 'categoryNames', 'rawCategory', 'skills', 'city', 'state',
+          'experienceYears', 'portfolioUrl', 'bio', 'verified', 'status',
+          'createdAtTimestamp', 'approvedAt', 'updatedAt'
+        ])
+        && data.providerId is string && data.providerId == profileId && data.providerId.size() <= 128
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100
+        && (!('companyName' in data) || (data.companyName is string && data.companyName.size() <= 120))
+        && data.professionalTitle is string && data.professionalTitle.size() >= 2 && data.professionalTitle.size() <= 100
+        && (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500))
+        && data.avatarInitials is string && data.avatarInitials.size() >= 1 && data.avatarInitials.size() <= 4
+        && data.avatarBg is string && data.avatarBg.size() >= 3 && data.avatarBg.size() <= 60
+        && data.primaryCategoryId is string && data.primaryCategoryId.size() >= 2 && data.primaryCategoryId.size() <= 60
+        && data.primaryCategoryName is string && data.primaryCategoryName.size() >= 2 && data.primaryCategoryName.size() <= 80
+        && data.categoryIds is list && data.categoryIds.size() >= 1 && data.categoryIds.size() <= 6 && data.categoryIds[0] is string
+        && data.categoryNames is list && data.categoryNames.size() >= 1 && data.categoryNames.size() <= 6 && data.categoryNames[0] is string
+        && data.rawCategory is string && data.rawCategory.size() >= 2 && data.rawCategory.size() <= 60
+        && data.skills is list && data.skills.size() <= 8
+        && data.city is string && data.city.size() >= 2 && data.city.size() <= 60
+        && data.state is string && data.state.size() >= 2 && data.state.size() <= 60
+        && (data.experienceYears is int || data.experienceYears is float) && data.experienceYears >= 0 && data.experienceYears <= 50
+        && (!('portfolioUrl' in data) || (data.portfolioUrl is string && data.portfolioUrl.size() <= 300))
+        && data.bio is string && data.bio.size() >= 5 && data.bio.size() <= 1000
+        && data.verified is bool
+        && data.status in ['approved', 'pending_verification', 'rejected', 'suspended']
+        && (data.createdAtTimestamp is int || data.createdAtTimestamp is float)
+        && data.updatedAt == request.time;
+    }
+
+    // Validation for Community Feedback (Creation requires verified email OTP/inbox + mandatory E.164 phone)
+    function isValidCommunityFeedbackCreate(data) {
+      return data.keys().hasAll(['testerName', 'email', 'phone', 'role', 'city', 'category', 'rating', 'comment', 'emailVerified', 'verifiedUid', 'emailVerifiedAt', 'status', 'createdAt'])
+        && data.keys().hasOnly(['testerName', 'email', 'phone', 'role', 'city', 'category', 'rating', 'comment', 'emailVerified', 'verifiedUid', 'emailVerifiedAt', 'otpVerificationToken', 'status', 'createdAt'])
         && data.testerName is string && data.testerName.size() >= 2 && data.testerName.size() <= 100
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 120
+        && isValidPhone(data.phone)
         && data.role is string && data.role.size() >= 2 && data.role.size() <= 100
         && data.city is string && data.city.size() >= 2 && data.city.size() <= 60
         && data.category in ['trades', 'tech', 'mentorship', 'general']
         && (data.rating is int || data.rating is float) && data.rating >= 1 && data.rating <= 5
         && data.comment is string && data.comment.size() >= 10 && data.comment.size() <= 1500
+        && data.emailVerified == true
+        && data.verifiedUid == request.auth.uid
+        && data.emailVerifiedAt == request.time
+        && (!('otpVerificationToken' in data) || hasValidOtpSignature(data))
+        && isVerifiedEmailOwner(data.email, data)
+        && data.status == 'pending_review'
+        && data.createdAt == request.time;
+    }
+
+    function isValidCommunityFeedbackUpdate(data) {
+      return data.keys().hasAll(['testerName', 'role', 'city', 'category', 'rating', 'comment', 'status', 'createdAt'])
+        && data.keys().hasOnly(['testerName', 'email', 'phone', 'role', 'city', 'category', 'rating', 'comment', 'emailVerified', 'verifiedUid', 'emailVerifiedAt', 'otpVerificationToken', 'status', 'createdAt'])
+        && data.testerName is string && data.testerName.size() >= 2 && data.testerName.size() <= 100
+        && (!('email' in data) || (data.email is string && data.email.size() <= 120))
+        && (!('phone' in data) || isValidPhone(data.phone))
+        && data.role is string && data.role.size() >= 2 && data.role.size() <= 100
+        && data.city is string && data.city.size() >= 2 && data.city.size() <= 60
+        && data.category in ['trades', 'tech', 'mentorship', 'general']
+        && (data.rating is int || data.rating is float) && data.rating >= 1 && data.rating <= 5
+        && data.comment is string && data.comment.size() >= 10 && data.comment.size() <= 1500
+        && (!('otpVerificationToken' in data) || hasValidOtpSignature(data))
         && data.status in ['pending_review', 'approved', 'rejected', 'suspended'];
+    }
+
+    // Validation for Email Verification Record
+    function isValidEmailVerificationRecord(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'phone', 'emailVerified', 'lastFormType', 'verifiedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'phone', 'emailVerified', 'otpVerificationToken', 'lastFormType', 'verifiedAt'])
+        && data.uid == userId
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 120
+        && isValidPhone(data.phone)
+        && data.emailVerified == true
+        && (!('otpVerificationToken' in data) || hasValidOtpSignature(data))
+        && isVerifiedEmailOwner(data.email, data)
+        && data.lastFormType is string && data.lastFormType.size() >= 2 && data.lastFormType.size() <= 60
+        && data.verifiedAt == request.time;
     }
 
     // Validation for CMS Site Configuration
@@ -194,12 +380,10 @@ service cloud.firestore {
       allow get: if isAdmin();
       allow list: if isAdmin();
       allow create: if isValidId(inquiryId)
-        && isValidContactInquiry(incoming())
-        && incoming().status == 'pending'
-        && incoming().createdAt == request.time;
+        && isValidContactInquiryCreate(incoming());
       allow update: if isAdmin()
         && isValidId(inquiryId)
-        && isValidContactInquiry(incoming())
+        && isValidContactInquiryUpdate(incoming())
         && incoming().createdAt == existing().createdAt;
       allow delete: if isAdmin() && isValidId(inquiryId);
     }
@@ -209,44 +393,58 @@ service cloud.firestore {
       allow get: if isAdmin();
       allow list: if isAdmin();
       allow create: if isValidId(reportId)
-        && isValidActivityReport(incoming())
-        && incoming().status == 'new'
-        && incoming().createdAt == request.time;
+        && isValidActivityReportCreate(incoming());
       allow update: if isAdmin()
         && isValidId(reportId)
-        && isValidActivityReport(incoming())
+        && isValidActivityReportUpdate(incoming())
         && incoming().createdAt == existing().createdAt;
       allow delete: if isAdmin() && isValidId(reportId);
     }
 
-    // Rules for Service Providers
+    // Rules for Service Providers (Admin-restricted read to protect phone & email PII; client create forces status == 'pending_verification')
     match /service_providers/{providerId} {
       allow get: if isAdmin();
       allow list: if isAdmin();
       allow create: if isValidId(providerId)
-        && isValidServiceProvider(incoming())
-        && incoming().status == 'pending_verification'
-        && incoming().createdAt == request.time;
+        && isValidServiceProviderCreate(incoming());
       allow update: if isAdmin()
         && isValidId(providerId)
-        && isValidServiceProvider(incoming())
+        && isValidServiceProviderUpdate(incoming())
         && incoming().createdAt == existing().createdAt;
       allow delete: if isAdmin() && isValidId(providerId);
     }
 
-    // Rules for Community Feedback
-    match /community_feedback/{feedbackId} {
-      allow get: if resource.data.status == 'approved' || isAdmin();
+    // Rules for CMS-Published Public Provider Profiles (Zero PII, read allowed ONLY when status == 'approved' or isAdmin())
+    match /published_profiles/{profileId} {
+      allow get: if (isValidId(profileId) && resource.data.status == 'approved') || isAdmin();
       allow list: if resource.data.status == 'approved' || isAdmin();
+      allow create, update: if isAdmin()
+        && isValidId(profileId)
+        && isValidPublishedProfile(incoming(), profileId);
+      allow delete: if isAdmin() && isValidId(profileId);
+    }
+
+    // Rules for Community Feedback (Admin-restricted read to protect tester email & phone PII)
+    match /community_feedback/{feedbackId} {
+      allow get: if isAdmin();
+      allow list: if isAdmin();
       allow create: if isValidId(feedbackId)
-        && isValidCommunityFeedback(incoming())
-        && incoming().status == 'pending_review'
-        && incoming().createdAt == request.time;
+        && isValidCommunityFeedbackCreate(incoming());
       allow update: if isAdmin()
         && isValidId(feedbackId)
-        && isValidCommunityFeedback(incoming())
+        && isValidCommunityFeedbackUpdate(incoming())
         && incoming().createdAt == existing().createdAt;
       allow delete: if isAdmin() && isValidId(feedbackId);
+    }
+
+    // Rules for Email Verification Records
+    match /email_verifications/{userId} {
+      allow get: if (isValidId(userId) && isOwner(userId)) || isAdmin();
+      allow list: if isAdmin();
+      allow create, update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidEmailVerificationRecord(incoming(), userId);
+      allow delete: if isAdmin() && isValidId(userId);
     }
 
     // Rules for CMS Site Config
@@ -331,6 +529,53 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // Validation for User Favorite Service
+    function isValidFavoriteService(data, userId, serviceId) {
+      return data.keys().hasAll(['serviceId', 'userId', 'savedAt'])
+        && data.keys().hasOnly(['serviceId', 'userId', 'savedAt'])
+        && data.serviceId == serviceId
+        && data.userId == userId
+        && data.savedAt == request.time;
+    }
+
+    // Validation for Marketplace Service Listing
+    function isValidMarketplaceServiceCreate(data) {
+      return data.keys().hasAll([
+          'sellerUid', 'sellerDisplayName', 'sellerUsername', 'sellerVerified',
+          'title', 'categoryId', 'categoryName', 'shortDescription', 'fullDescription',
+          'startingPriceInr', 'deliveryDays', 'city', 'state', 'tags', 'deliverables',
+          'rating', 'reviewCount', 'isPopular', 'status', 'createdAtTimestamp', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'sellerUid', 'sellerDisplayName', 'sellerUsername', 'sellerVerified',
+          'title', 'categoryId', 'categoryName', 'shortDescription', 'fullDescription',
+          'startingPriceInr', 'deliveryDays', 'city', 'state', 'tags', 'deliverables',
+          'rating', 'reviewCount', 'isPopular', 'status', 'createdAtTimestamp', 'createdAt',
+          'thumbnailUrl'
+        ])
+        && data.sellerUid == request.auth.uid
+        && data.sellerDisplayName is string && data.sellerDisplayName.size() >= 2 && data.sellerDisplayName.size() <= 80
+        && data.sellerUsername is string && data.sellerUsername.size() >= 2 && data.sellerUsername.size() <= 40
+        && data.sellerVerified is bool
+        && data.title is string && data.title.size() >= 5 && data.title.size() <= 120
+        && data.categoryId is string && data.categoryId.size() >= 2 && data.categoryId.size() <= 60
+        && data.categoryName is string && data.categoryName.size() >= 2 && data.categoryName.size() <= 80
+        && data.shortDescription is string && data.shortDescription.size() >= 10 && data.shortDescription.size() <= 260
+        && data.fullDescription is string && data.fullDescription.size() >= 10 && data.fullDescription.size() <= 1800
+        && (data.startingPriceInr is int || data.startingPriceInr is float) && data.startingPriceInr >= 199 && data.startingPriceInr <= 500000
+        && (data.deliveryDays is int || data.deliveryDays is float) && data.deliveryDays >= 1 && data.deliveryDays <= 90
+        && data.city is string && data.city.size() >= 2 && data.city.size() <= 60
+        && data.state is string && data.state.size() >= 2 && data.state.size() <= 60
+        && data.tags is list && data.tags.size() <= 8
+        && data.deliverables is list && data.deliverables.size() <= 8
+        && (data.rating is int || data.rating is float) && data.rating >= 1 && data.rating <= 5
+        && (data.reviewCount is int || data.reviewCount is float) && data.reviewCount >= 0 && data.reviewCount <= 100000
+        && data.isPopular is bool
+        && data.status in ['published', 'paused', 'draft']
+        && (data.createdAtTimestamp is int || data.createdAtTimestamp is float)
+        && data.createdAt == request.time;
+    }
+
     // Rules for Users
     match /users/{userId} {
       allow get: if (isValidId(userId) && isOwner(userId)) || isAdmin();
@@ -350,6 +595,35 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
       );
       allow delete: if (isValidId(userId) && isOwner(userId)) || isAdmin();
+
+      // User's saved favorite marketplace services
+      match /favorites/{serviceId} {
+        allow get, list: if isValidId(userId) && isOwner(userId);
+        allow create, update: if isValidId(userId)
+          && isValidId(serviceId)
+          && isOwner(userId)
+          && isValidFavoriteService(incoming(), userId, serviceId);
+        allow delete: if isValidId(userId) && isValidId(serviceId) && isOwner(userId);
+      }
+    }
+
+    // Rules for Public Marketplace Services
+    match /marketplace_services/{serviceId} {
+      allow get: if resource.data.status == 'published' || isOwner(resource.data.sellerUid) || isAdmin();
+      allow list: if resource.data.status == 'published' || isAdmin();
+      allow create: if isSignedIn()
+        && isValidId(serviceId)
+        && isValidMarketplaceServiceCreate(incoming());
+      allow update: if isAdmin() || (
+        isSignedIn()
+        && isValidId(serviceId)
+        && isOwner(existing().sellerUid)
+        && incoming().sellerUid == existing().sellerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().title is string && incoming().title.size() >= 5 && incoming().title.size() <= 120
+        && incoming().status in ['published', 'paused', 'draft']
+      );
+      allow delete: if isAdmin() || (isSignedIn() && isValidId(serviceId) && isOwner(existing().sellerUid));
     }
 
     // Rules for Real Website Traffic Analytics

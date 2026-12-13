@@ -27,7 +27,7 @@ export const LaunchInfoSection: React.FC<LaunchInfoSectionProps> = ({
   const SubHeadingTag = isStandalonePage ? 'h2' : 'h3';
   const FaqQuestionTag = isStandalonePage ? 'h3' : 'h4';
   const { activeConfig } = useCMS();
-  const isLive = Date.now() >= BRAND_CONFIG.launchTimestamp;
+  const isLive = BRAND_CONFIG.isPlayStoreLive;
   const faqs = activeConfig.faqs || [];
   const [openFaqId, setOpenFaqId] = useState<string | null>(faqs[0]?.id || null);
 
@@ -40,26 +40,26 @@ export const LaunchInfoSection: React.FC<LaunchInfoSectionProps> = ({
       status: 'completed',
     },
     {
-      phase: 'Phase 2 · Active',
-      title: 'Official Web Presence & Static Infrastructure',
-      description: 'Public release of the official SkillConnect website, brand identity preservation, and community inquiry channel.',
-      date: 'October 2026',
+      phase: 'Phase 2 · Complete',
+      title: 'Official Web Portal & Verification Hub',
+      description: 'Public release of the official SkillConnect website, brand identity preservation, and Firebase-backed provider pre-registration.',
+      date: 'Q4 2026',
+      status: 'completed',
+    },
+    {
+      phase: 'Phase 3 · Active',
+      title: 'Provider Verification & Pre-Launch Onboarding',
+      description: 'Onboarding verified Indian service providers, reviewing portfolios, and collecting early client requirements across India.',
+      date: 'Nov – Dec 2026',
       status: 'active',
     },
     {
-      phase: 'Phase 3 · Complete',
-      title: 'Closed Beta & Peer Testing Cohort',
-      description: 'Invitation-only pilot with selected students, freelance developers, and mentors to stress-test real-time session flows.',
-      date: 'Late October 2026',
-      status: isLive ? 'completed' : 'upcoming',
-    },
-    {
-      phase: isLive ? 'Phase 4 · Released' : 'Phase 4 · Official Release',
-      title: isLive ? 'App is Live on Google Play Store' : 'Global Platform Public Launch',
+      phase: isLive ? 'Phase 4 · Released' : 'Phase 4 · Planned Launch',
+      title: isLive ? 'App is Live on Google Play Store' : 'SkillConnect Public Launch',
       description: isLive
         ? 'SkillConnect is now live! The official Android application is available on Google Play Store and all platform features are working.'
-        : 'Full public rollout of SkillConnect web application and official Google Play Store Android release.',
-      date: '8 November 2026',
+        : 'Planned full public rollout of the SkillConnect web marketplace and Android app on Google Play Store on 1 January 2027.',
+      date: '1 January 2027',
       status: isLive ? 'live' : 'launch',
     },
   ];
@@ -67,17 +67,24 @@ export const LaunchInfoSection: React.FC<LaunchInfoSectionProps> = ({
   return (
     <section className="py-20 relative">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Section Header */}
-        <div className="max-w-3xl mb-14">
-          <div className="text-xs font-semibold uppercase tracking-widest text-cyan-400 mb-2">
-            Release Engineering & Schedule
+        {/* Prominent January 2027 Launch Announcement Banner */}
+        <div className="glass-card rounded-3xl p-6 sm:p-10 border border-[#08C8F0]/35 bg-gradient-to-br from-[#071426] via-[#091c34] to-[#071426] mb-14 shadow-2xl">
+          <div className="max-w-3xl space-y-4">
+            <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-[#27D879]">
+              <Rocket className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{BRAND_CONFIG.launchHeadline}</span>
+            </div>
+            <HeadingTag className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight [text-wrap:balance]">
+              {BRAND_CONFIG.launchSubheading}
+            </HeadingTag>
+            <p className="text-base text-slate-300 leading-relaxed">
+              {BRAND_CONFIG.launchDescription}
+            </p>
+            <div className="pt-3 border-t border-white/10 flex flex-wrap items-center gap-3 text-xs font-bold uppercase tracking-wider text-[#08C8F0]">
+              <Smartphone className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{BRAND_CONFIG.androidLaunchBanner}</span>
+            </div>
           </div>
-          <HeadingTag className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
-            Launch Announcement: {activeConfig.homepage.launchDateString || '8 November 2026'}
-          </HeadingTag>
-          <p className="text-base text-slate-300 mt-4 leading-relaxed">
-            SkillConnect is adhering to a disciplined, transparent release roadmap led by Founder & Developer Abhishek Singh to connect customers, skilled service providers, and companies across India starting 8 November 2026.
-          </p>
         </div>
 
         {/* Milestone Timeline */}
@@ -169,13 +176,13 @@ export const LaunchInfoSection: React.FC<LaunchInfoSectionProps> = ({
                     {isLive ? (
                       <span className="text-emerald-300 font-semibold">Available now on Google Play Store.</span>
                     ) : (
-                      'Official release via the Google Play Store on 8 November 2026.'
+                      'Planned Google Play Store launch on 1 January 2027. No live Play Store listing is active yet.'
                     )}
                   </span>
                 </li>
                 <li className="flex items-start gap-2">
                   <Globe className="w-4 h-4 text-purple-400 shrink-0 mt-0.5" />
-                  <span><strong>Modern Web Client:</strong> Responsive, high-speed Progressive Web Architecture accessible from any desktop or mobile browser.</span>
+                  <span><strong>Modern Web Client:</strong> Responsive, high-speed web architecture accessible now for pre-registration and specialist requests across India.</span>
                 </li>
               </ul>
             </div>
@@ -185,7 +192,7 @@ export const LaunchInfoSection: React.FC<LaunchInfoSectionProps> = ({
                 onClick={(e) => handleSpaLinkClick(e, 'contact', onNavigate)}
                 className="text-xs text-cyan-400 hover:text-cyan-300 font-semibold inline-flex items-center gap-1 cursor-pointer min-h-[44px]"
               >
-                <span>Request Early Beta Notification</span>
+                <span>Request 1 January 2027 Launch Notification</span>
                 <ArrowRight className="w-3 h-3" />
               </a>
             </div>
@@ -198,7 +205,7 @@ export const LaunchInfoSection: React.FC<LaunchInfoSectionProps> = ({
               </div>
               <SubHeadingTag className="text-lg font-bold text-white mb-2">Official Security Notice</SubHeadingTag>
               <p className="text-xs text-slate-300 leading-relaxed mb-3">
-                SkillConnect does NOT provide third-party APK mirrors or unsigned binaries. Any website or channel offering an unofficial APK prior to 8 November 2026 is unauthorized and potentially malicious.
+                SkillConnect does NOT provide third-party APK mirrors or unsigned binaries. Any website or channel offering an unofficial APK ahead of our planned 1 January 2027 Google Play Store release is unauthorized and potentially malicious.
               </p>
               <p className="text-xs text-slate-400 leading-relaxed">
                 Always verify that your communication is routed through this official portal or directly with founder Abhishek Singh (<span className="text-slate-300 font-mono">{activeConfig.contact.founderEmail}</span>).

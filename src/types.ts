@@ -1,5 +1,11 @@
 export type PageView = 
   | 'home' 
+  | 'services'
+  | 'login'
+  | 'register'
+  | 'creator-dashboard'
+  | 'client-dashboard'
+  | 'community'
   | 'about' 
   | 'features' 
   | 'showcase' 

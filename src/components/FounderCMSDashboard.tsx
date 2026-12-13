@@ -37,6 +37,10 @@ import {
   generateSitemapXml,
 } from '../utils/seoRouting';
 import {
+  resolveProviderCategories,
+  resolveProviderSkills,
+} from '../services/profilePublishingService';
+import {
   ShieldCheck,
   LayoutDashboard,
   Image as ImageIcon,
@@ -113,9 +117,15 @@ interface UnifiedUserRecord {
   phone: string;
   role: 'Service Provider' | 'Customer' | 'Community Tester' | 'Registered User';
   categoryOrSubject: string;
+  autoMappedCategories: string[];
+  skills: string[];
+  professionalTitle?: string;
+  companyName?: string;
+  portfolioUrl?: string;
   location: string;
   status: string;
-  normalizedStatus: 'active' | 'pending' | 'suspended';
+  normalizedStatus: 'pending' | 'approved' | 'rejected' | 'suspended';
+  isPubliclyPublished: boolean;
   bioOrDetails: string;
   experienceYears?: number;
   rawDoc: Record<string, any>;
@@ -189,6 +199,7 @@ export const FounderCMSDashboard: React.FC<FounderCMSDashboardProps> = ({ onNavi
     serviceProviders,
     activityReports,
     registeredAuthUsers,
+    publishedProfiles,
     siteTrafficAnalytics,
     refreshFounderCollections,
   } = useCMS();
@@ -218,7 +229,7 @@ export const FounderCMSDashboard: React.FC<FounderCMSDashboardProps> = ({ onNavi
     'all' | 'Service Provider' | 'Customer' | 'Community Tester'
   >('all');
   const [userStatusFilter, setUserStatusFilter] = useState<
-    'all' | 'active' | 'pending' | 'suspended'
+    'all' | 'pending' | 'approved' | 'rejected' | 'suspended'
   >('all');
   const [selectedUserProfile, setSelectedUserProfile] = useState<UnifiedUserRecord | null>(null);
 
@@ -331,18 +342,30 @@ export const FounderCMSDashboard: React.FC<FounderCMSDashboardProps> = ({ onNavi
     }, 5500);
   };
 
-  // Aggregate Unified Real Database Users for User Management & Analytics
+  // Aggregate Unified Real Database Users for User Management, Profile Approval & Analytics
   const unifiedUsers = useMemo<UnifiedUserRecord[]>(() => {
     const list: UnifiedUserRecord[] = [];
+    const publishedProfileIds = new Set(publishedProfiles.map((p) => p.providerId));
 
     serviceProviders.forEach((sp) => {
       const rawStatus = String(sp.status || 'pending_verification');
-      const normalizedStatus: 'active' | 'pending' | 'suspended' =
-        rawStatus === 'suspended' || rawStatus === 'rejected'
+      const normalizedStatus: 'pending' | 'approved' | 'rejected' | 'suspended' =
+        rawStatus === 'rejected'
+          ? 'rejected'
+          : rawStatus === 'suspended'
           ? 'suspended'
           : rawStatus === 'approved' || rawStatus === 'active'
-          ? 'active'
+          ? 'approved'
           : 'pending';
+
+      const rawCategory = String(sp.category || 'Skilled Professional');
+      const resolvedCats = resolveProviderCategories(rawCategory, sp.categories);
+      const resolvedSkills = resolveProviderSkills(
+        sp.skills,
+        resolvedCats.primaryCategoryId,
+        rawCategory
+      );
+
       list.push({
         id: sp.id,
         sourceCollection: 'service_providers',
@@ -350,10 +373,20 @@ export const FounderCMSDashboard: React.FC<FounderCMSDashboardProps> = ({ onNavi
         email: sp.email || 'No email',
         phone: sp.phone || 'Not provided',
         role: 'Service Provider',
-        categoryOrSubject: sp.category || 'Skilled Professional',
+        categoryOrSubject: rawCategory,
+        autoMappedCategories: resolvedCats.categoryNames,
+        skills: resolvedSkills,
+        professionalTitle:
+          typeof sp.professionalTitle === 'string' && sp.professionalTitle.trim()
+            ? sp.professionalTitle.trim()
+            : `${rawCategory} Specialist`,
+        companyName: typeof sp.companyName === 'string' ? sp.companyName : undefined,
+        portfolioUrl: typeof sp.portfolioUrl === 'string' ? sp.portfolioUrl : undefined,
         location: [sp.city, sp.state].filter(Boolean).join(', ') || 'India',
         status: rawStatus,
         normalizedStatus,
+        isPubliclyPublished:
+          normalizedStatus === 'approved' || publishedProfileIds.has(sp.id),
         bioOrDetails: sp.bio || '',
         experienceYears: Number(sp.experienceYears) || 0,
         rawDoc: sp,
@@ -362,23 +395,26 @@ export const FounderCMSDashboard: React.FC<FounderCMSDashboardProps> = ({ onNavi
 
     contactInquiries.forEach((ci) => {
       const rawStatus = String(ci.status || 'pending');
-      const normalizedStatus: 'active' | 'pending' | 'suspended' =
+      const normalizedStatus: 'pending' | 'approved' | 'rejected' | 'suspended' =
         rawStatus === 'suspended'
           ? 'suspended'
           : rawStatus === 'resolved' || rawStatus === 'reviewed' || rawStatus === 'active'
-          ? 'active'
+          ? 'approved'
           : 'pending';
       list.push({
         id: ci.id,
         sourceCollection: 'contact_inquiries',
         name: ci.fullName || 'Customer',
         email: ci.email || 'No email',
-        phone: 'Via Portal Inquiry',
+        phone: ci.phone || 'Via Portal Inquiry',
         role: 'Customer',
         categoryOrSubject: ci.subject || 'General Inquiry',
+        autoMappedCategories: [],
+        skills: [],
         location: 'Pan-India',
         status: rawStatus,
         normalizedStatus,
+        isPubliclyPublished: false,
         bioOrDetails: ci.message || '',
         rawDoc: ci,
       });
@@ -386,23 +422,26 @@ export const FounderCMSDashboard: React.FC<FounderCMSDashboardProps> = ({ onNavi
 
     activityReports.forEach((ar) => {
       const rawStatus = String(ar.status || 'new');
-      const normalizedStatus: 'active' | 'pending' | 'suspended' =
+      const normalizedStatus: 'pending' | 'approved' | 'rejected' | 'suspended' =
         rawStatus === 'suspended'
           ? 'suspended'
           : rawStatus === 'contacted' || rawStatus === 'in_review' || rawStatus === 'active'
-          ? 'active'
+          ? 'approved'
           : 'pending';
       list.push({
         id: ar.id,
         sourceCollection: 'activity_reports',
         name: ar.customerName || 'Customer',
         email: ar.customerEmail || 'No email',
-        phone: 'Feature Dispatch',
+        phone: ar.phone || 'Feature Dispatch',
         role: 'Customer',
         categoryOrSubject: ar.actionType || ar.targetFeature || 'Customer Activity',
+        autoMappedCategories: [],
+        skills: [],
         location: 'Pan-India',
         status: rawStatus,
         normalizedStatus,
+        isPubliclyPublished: false,
         bioOrDetails: ar.details || '',
         rawDoc: ar,
       });
@@ -410,23 +449,30 @@ export const FounderCMSDashboard: React.FC<FounderCMSDashboardProps> = ({ onNavi
 
     communitySubmissions.forEach((cs) => {
       const rawStatus = String(cs.status || 'pending_review');
-      const normalizedStatus: 'active' | 'pending' | 'suspended' =
-        rawStatus === 'suspended' || rawStatus === 'rejected'
+      const normalizedStatus: 'pending' | 'approved' | 'rejected' | 'suspended' =
+        rawStatus === 'rejected'
+          ? 'rejected'
+          : rawStatus === 'suspended'
           ? 'suspended'
           : rawStatus === 'approved'
-          ? 'active'
+          ? 'approved'
           : 'pending';
       list.push({
         id: cs.id,
         sourceCollection: 'community_feedback',
         name: cs.testerName || 'Community Tester',
-        email: `${String(cs.testerName || 'tester').toLowerCase().replace(/\s+/g, '.')}@community.skillconnect`,
-        phone: 'Verified Beta Cohort',
+        email:
+          cs.email ||
+          `${String(cs.testerName || 'tester').toLowerCase().replace(/\s+/g, '.')}@community.skillconnect`,
+        phone: cs.phone || 'Verified Beta Cohort',
         role: 'Community Tester',
         categoryOrSubject: `${cs.role || 'Tester'} (${cs.category || 'general'})`,
+        autoMappedCategories: [],
+        skills: [],
         location: cs.city || 'India',
         status: rawStatus,
         normalizedStatus,
+        isPubliclyPublished: normalizedStatus === 'approved',
         bioOrDetails: cs.comment || '',
         rawDoc: cs,
       });
@@ -441,9 +487,12 @@ export const FounderCMSDashboard: React.FC<FounderCMSDashboardProps> = ({ onNavi
         phone: 'Firebase Auth',
         role: 'Registered User',
         categoryOrSubject: 'Platform Account',
+        autoMappedCategories: [],
+        skills: [],
         location: 'India',
-        status: 'active',
-        normalizedStatus: 'active',
+        status: 'approved',
+        normalizedStatus: 'approved',
+        isPubliclyPublished: false,
         bioOrDetails: `UID: ${ru.userId || ru.id}`,
         rawDoc: ru,
       });
@@ -456,6 +505,7 @@ export const FounderCMSDashboard: React.FC<FounderCMSDashboardProps> = ({ onNavi
     activityReports,
     communitySubmissions,
     registeredAuthUsers,
+    publishedProfiles,
   ]);
 
   const filteredUsers = useMemo(() => {
@@ -469,6 +519,8 @@ export const FounderCMSDashboard: React.FC<FounderCMSDashboardProps> = ({ onNavi
           u.email.toLowerCase().includes(q) ||
           u.location.toLowerCase().includes(q) ||
           u.categoryOrSubject.toLowerCase().includes(q) ||
+          u.autoMappedCategories.some((c) => c.toLowerCase().includes(q)) ||
+          u.skills.some((s) => s.toLowerCase().includes(q)) ||
           u.phone.toLowerCase().includes(q);
         if (!match) return false;
       }
@@ -478,12 +530,14 @@ export const FounderCMSDashboard: React.FC<FounderCMSDashboardProps> = ({ onNavi
 
   // Analytics KPI Calculations from Real Database Data
   const totalRegisteredUsersCount = unifiedUsers.length;
-  const activeUsersCount = unifiedUsers.filter((u) => u.normalizedStatus === 'active').length;
+  const activeUsersCount = unifiedUsers.filter((u) => u.normalizedStatus === 'approved').length;
   const totalProvidersCount = serviceProviders.length;
   const totalCustomersCount = contactInquiries.length + activityReports.length;
   const pendingVerificationsCount = unifiedUsers.filter(
     (u) => u.normalizedStatus === 'pending'
   ).length;
+  const rejectedUsersCount = unifiedUsers.filter((u) => u.normalizedStatus === 'rejected').length;
+  const suspendedUsersCount = unifiedUsers.filter((u) => u.normalizedStatus === 'suspended').length;
 
   // Unauthorized / Unauthenticated Animated Security Gate
   if (!isFounderAuthorized) {
@@ -857,43 +911,67 @@ export const FounderCMSDashboard: React.FC<FounderCMSDashboardProps> = ({ onNavi
 
   const handleUserStatusAction = async (
     userItem: UnifiedUserRecord,
-    targetAction: 'activate' | 'suspend'
+    targetAction: 'approve' | 'reject' | 'suspend'
   ) => {
     setBusyAction(`user-${userItem.id}`);
     try {
+      let publishNotice = '';
       if (userItem.sourceCollection === 'service_providers') {
-        await updateServiceProviderStatus(
+        const nextStatus =
+          targetAction === 'approve'
+            ? 'approved'
+            : targetAction === 'reject'
+            ? 'rejected'
+            : 'suspended';
+        const res = await updateServiceProviderStatus(
           userItem.id,
           userItem.rawDoc,
-          targetAction === 'suspend' ? 'suspended' : 'approved',
+          nextStatus,
           founderEmail
         );
+        if (res.published) {
+          publishNotice = ` Automatically published live in [${res.categoryNames.join(', ')}].`;
+        } else {
+          publishNotice = ' Removed from public category listings.';
+        }
       } else if (userItem.sourceCollection === 'contact_inquiries') {
         await updateContactInquiryStatus(
           userItem.id,
           userItem.rawDoc,
-          targetAction === 'suspend' ? 'suspended' : 'active',
+          targetAction === 'approve' ? 'active' : 'suspended',
           founderEmail
         );
       } else if (userItem.sourceCollection === 'activity_reports') {
         await updateActivityReportStatus(
           userItem.id,
           userItem.rawDoc,
-          targetAction === 'suspend' ? 'suspended' : 'active',
+          targetAction === 'approve' ? 'active' : 'suspended',
           founderEmail
         );
       } else if (userItem.sourceCollection === 'community_feedback') {
+        const nextFeedbackStatus =
+          targetAction === 'approve'
+            ? 'approved'
+            : targetAction === 'reject'
+            ? 'rejected'
+            : 'suspended';
         await updateCommunityFeedbackStatus(
           userItem.id,
           userItem.rawDoc,
-          targetAction === 'suspend' ? 'suspended' : 'approved',
+          nextFeedbackStatus,
           founderEmail
         );
       }
       await refreshFounderCollections();
+      const actionVerb =
+        targetAction === 'approve'
+          ? 'Approved'
+          : targetAction === 'reject'
+          ? 'Rejected'
+          : 'Suspended';
       notify(
-        'success',
-        `${targetAction === 'suspend' ? 'Suspended' : 'Activated & Verified'} account for "${userItem.name}".`
+        targetAction === 'approve' ? 'success' : 'info',
+        `${actionVerb} profile for "${userItem.name}".${publishNotice}`
       );
       if (selectedUserProfile?.id === userItem.id) {
         setSelectedUserProfile(null);
@@ -901,7 +979,7 @@ export const FounderCMSDashboard: React.FC<FounderCMSDashboardProps> = ({ onNavi
     } catch (err) {
       notify(
         'error',
-        err instanceof Error ? err.message : 'Failed to update user account status.'
+        err instanceof Error ? err.message : 'Failed to update profile approval status.'
       );
     } finally {
       setBusyAction(null);
@@ -2173,15 +2251,15 @@ export const FounderCMSDashboard: React.FC<FounderCMSDashboardProps> = ({ onNavi
                           type="button"
                           onClick={() =>
                             setEditingAnnouncement({
-                              title: 'Official Launch Countdown',
+                              title: 'Official Launch Announcement',
                               message:
-                                'SkillConnect Official Android release on Google Play Store is scheduled for 8 November 2026!',
+                                'SkillConnect Official Android release on Google Play Store is scheduled for 1 January 2027!',
                               type: 'launch',
                               linkText: 'Launch Roadmap',
                               linkUrl: '#launch',
                               status: 'published',
                               startDate: '',
-                              expiryDate: '2026-11-09',
+                              expiryDate: '2027-01-02',
                             })
                           }
                           className="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[11px] font-semibold cursor-pointer"
@@ -2263,7 +2341,7 @@ export const FounderCMSDashboard: React.FC<FounderCMSDashboardProps> = ({ onNavi
                           onChange={(e) =>
                             setEditingAnnouncement((prev) => ({ ...prev, message: e.target.value }))
                           }
-                          placeholder="e.g. SkillConnect Official Android release is scheduled for 8 November 2026."
+                          placeholder="e.g. SkillConnect Official Android release is scheduled for 1 January 2027."
                           className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-white/10 text-xs text-white"
                         />
                       </div>
@@ -2708,7 +2786,7 @@ export const FounderCMSDashboard: React.FC<FounderCMSDashboardProps> = ({ onNavi
                             className="px-3.5 py-2 rounded-xl bg-slate-900 border border-white/10 text-xs text-white"
                           >
                             <option value="Launch Feature (8 Nov 2026)">
-                              Launch Feature (8 Nov 2026)
+                              Launch Feature (1 Jan 2027)
                             </option>
                             <option value="Core Architecture">Core Architecture</option>
                             <option value="In Development (Post-Launch)">
@@ -3398,7 +3476,7 @@ export const FounderCMSDashboard: React.FC<FounderCMSDashboardProps> = ({ onNavi
                 </motion.div>
               )}
 
-              {/* MODULE D: USER MANAGEMENT */}
+              {/* MODULE D: USER & PROFILE APPROVAL MANAGEMENT */}
               {activeTab === 'users' && (
                 <motion.div
                   key="users"
@@ -3409,26 +3487,64 @@ export const FounderCMSDashboard: React.FC<FounderCMSDashboardProps> = ({ onNavi
                   className="space-y-6"
                 >
                   <div className="glass-card rounded-3xl p-6 sm:p-8 border border-cyan-500/20 space-y-5">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                       <div>
                         <h2 className="text-xl font-bold text-white">
-                          D. User Management & Account Authorization
+                          D. Profile Approvals, Automatic Category Publishing &amp; User Control
                         </h2>
                         <p className="text-xs text-slate-400 mt-1">
-                          View registered users, search & filter profiles, inspect customer and service provider accounts, and activate or suspend accounts with Founder authorization.
+                          Review submitted provider and user profiles, filter by Pending, Approved, Rejected, or Suspended status, and approve profiles to automatically publish them into their respective marketplace categories in real time.
                         </p>
                       </div>
-                      <div className="flex items-center gap-2 text-xs font-mono">
+                      <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
                         <span className="px-3 py-1.5 rounded-xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-300">
                           Total: {unifiedUsers.length}
                         </span>
+                        <span className="px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300">
+                          Pending: {pendingVerificationsCount}
+                        </span>
                         <span className="px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300">
-                          Active: {activeUsersCount}
+                          Approved: {activeUsersCount}
+                        </span>
+                        <span className="px-3 py-1.5 rounded-xl bg-orange-500/15 border border-orange-500/30 text-orange-300">
+                          Rejected: {rejectedUsersCount}
+                        </span>
+                        <span className="px-3 py-1.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300">
+                          Suspended: {suspendedUsersCount}
                         </span>
                       </div>
                     </div>
 
-                    {/* Search & Filter Controls */}
+                    {/* Quick Status Filter Tabs (All / Pending / Approved / Rejected / Suspended) */}
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      {(
+                        [
+                          { id: 'all', label: `All (${unifiedUsers.length})` },
+                          { id: 'pending', label: `Pending (${pendingVerificationsCount})` },
+                          { id: 'approved', label: `Approved (${activeUsersCount})` },
+                          { id: 'rejected', label: `Rejected (${rejectedUsersCount})` },
+                          { id: 'suspended', label: `Suspended (${suspendedUsersCount})` },
+                        ] as const
+                      ).map((tab) => {
+                        const active = userStatusFilter === tab.id;
+                        return (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            onClick={() => setUserStatusFilter(tab.id)}
+                            className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                              active
+                                ? 'bg-cyan-500/25 border-cyan-400 text-white shadow-sm'
+                                : 'bg-slate-900/80 border-white/10 text-slate-400 hover:text-white hover:border-white/25'
+                            }`}
+                          >
+                            {tab.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Search & Role/Status Dropdown Controls */}
                     <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                       <div className="sm:col-span-6 relative">
                         <Search className="w-4 h-4 text-cyan-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -3464,25 +3580,28 @@ export const FounderCMSDashboard: React.FC<FounderCMSDashboardProps> = ({ onNavi
                           onChange={(e) => setUserStatusFilter(e.target.value as any)}
                           className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-white/10 text-xs text-white"
                         >
-                          <option value="all">All Statuses</option>
-                          <option value="active">Active / Verified</option>
+                          <option value="all">Status: All</option>
                           <option value="pending">Pending Verification</option>
-                          <option value="suspended">Suspended / Rejected</option>
+                          <option value="approved">Approved &amp; Published</option>
+                          <option value="rejected">Rejected</option>
+                          <option value="suspended">Suspended</option>
                         </select>
                       </div>
                     </div>
 
-                    {/* User Records List */}
+                    {/* User & Provider Profile Records List */}
                     <div className="space-y-3">
                       {filteredUsers.length === 0 ? (
                         <div className="p-8 rounded-2xl bg-slate-900/60 border border-white/5 text-center text-xs text-slate-400">
-                          No matching user profiles found for the current search/filter criteria.
+                          No matching user or provider profiles found for the current search/filter criteria.
                         </div>
                       ) : (
                         filteredUsers.map((u) => {
                           const statusBadge =
-                            u.normalizedStatus === 'active'
+                            u.normalizedStatus === 'approved'
                               ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                              : u.normalizedStatus === 'rejected'
+                              ? 'bg-orange-500/20 text-orange-300 border-orange-500/30'
                               : u.normalizedStatus === 'suspended'
                               ? 'bg-rose-500/20 text-rose-300 border-rose-500/30'
                               : 'bg-amber-500/20 text-amber-300 border-amber-500/30';
@@ -3498,11 +3617,16 @@ export const FounderCMSDashboard: React.FC<FounderCMSDashboardProps> = ({ onNavi
                             <motion.div
                               key={`${u.sourceCollection}-${u.id}`}
                               whileHover={{ y: -2 }}
-                              className="p-4 rounded-2xl bg-slate-900/85 border border-white/10 hover:border-cyan-500/30 flex flex-col md:flex-row md:items-center justify-between gap-4 transition-all"
+                              className="p-4 rounded-2xl bg-slate-900/85 border border-white/10 hover:border-cyan-500/30 flex flex-col lg:flex-row lg:items-center justify-between gap-4 transition-all"
                             >
-                              <div className="space-y-1">
+                              <div className="space-y-2">
                                 <div className="flex items-center gap-2 flex-wrap">
                                   <span className="text-sm font-bold text-white">{u.name}</span>
+                                  {u.professionalTitle && u.role === 'Service Provider' && (
+                                    <span className="text-xs text-slate-300 font-medium">
+                                      — {u.professionalTitle}
+                                    </span>
+                                  )}
                                   <span
                                     className={`px-2 py-0.5 rounded-md text-[10px] font-mono border ${roleBadge}`}
                                   >
@@ -3511,13 +3635,31 @@ export const FounderCMSDashboard: React.FC<FounderCMSDashboardProps> = ({ onNavi
                                   <span
                                     className={`px-2 py-0.5 rounded-md text-[10px] font-mono uppercase border ${statusBadge}`}
                                   >
-                                    {u.status}
+                                    {u.normalizedStatus}
                                   </span>
+                                  {u.sourceCollection === 'service_providers' && (
+                                    <span
+                                      className={`px-2 py-0.5 rounded-md text-[10px] font-mono border ${
+                                        u.isPubliclyPublished
+                                          ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                                          : 'bg-slate-800 text-slate-400 border-white/10'
+                                      }`}
+                                    >
+                                      {u.isPubliclyPublished
+                                        ? '● Live in Public Category'
+                                        : '○ Hidden from Public'}
+                                    </span>
+                                  )}
                                 </div>
+
                                 <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400">
                                   <span className="inline-flex items-center gap-1">
                                     <Mail className="w-3 h-3 text-cyan-400" />
                                     <span>{u.email}</span>
+                                  </span>
+                                  <span className="inline-flex items-center gap-1">
+                                    <Phone className="w-3 h-3 text-sky-400" />
+                                    <span>{u.phone}</span>
                                   </span>
                                   <span className="inline-flex items-center gap-1">
                                     <Briefcase className="w-3 h-3 text-emerald-400" />
@@ -3528,6 +3670,22 @@ export const FounderCMSDashboard: React.FC<FounderCMSDashboardProps> = ({ onNavi
                                     <span>{u.location}</span>
                                   </span>
                                 </div>
+
+                                {u.autoMappedCategories.length > 0 && (
+                                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                                    <span className="text-[10px] font-mono uppercase text-slate-400">
+                                      Auto-Publish Target Categories:
+                                    </span>
+                                    {u.autoMappedCategories.map((catName) => (
+                                      <span
+                                        key={catName}
+                                        className="px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-semibold text-emerald-300"
+                                      >
+                                        {catName}
+                                      </span>
+                                    ))}
+                                  </div>
+                                )}
                               </div>
 
                               <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -3536,18 +3694,35 @@ export const FounderCMSDashboard: React.FC<FounderCMSDashboardProps> = ({ onNavi
                                   className="px-3 py-1.5 rounded-xl glass-panel border border-white/10 text-xs text-cyan-300 hover:text-white flex items-center gap-1.5 cursor-pointer"
                                 >
                                   <Eye className="w-3.5 h-3.5" />
-                                  <span>View Profile</span>
+                                  <span>Details</span>
                                 </button>
 
-                                {u.normalizedStatus !== 'active' &&
+                                {u.normalizedStatus !== 'approved' &&
                                   u.sourceCollection !== 'users' && (
                                     <button
                                       disabled={busyAction === `user-${u.id}`}
-                                      onClick={() => handleUserStatusAction(u, 'activate')}
+                                      onClick={() => handleUserStatusAction(u, 'approve')}
                                       className="px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-xs font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50"
                                     >
                                       <UserCheck className="w-3.5 h-3.5" />
-                                      <span>Activate</span>
+                                      <span>
+                                        {u.sourceCollection === 'service_providers'
+                                          ? 'Approve & Publish'
+                                          : 'Approve'}
+                                      </span>
+                                    </button>
+                                  )}
+
+                                {u.normalizedStatus !== 'rejected' &&
+                                  (u.sourceCollection === 'service_providers' ||
+                                    u.sourceCollection === 'community_feedback') && (
+                                    <button
+                                      disabled={busyAction === `user-${u.id}`}
+                                      onClick={() => handleUserStatusAction(u, 'reject')}
+                                      className="px-3 py-1.5 rounded-xl bg-orange-500/15 hover:bg-orange-500/25 border border-orange-500/35 text-orange-300 text-xs font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                                    >
+                                      <X className="w-3.5 h-3.5" />
+                                      <span>Reject</span>
                                     </button>
                                   )}
 
@@ -3557,8 +3732,8 @@ export const FounderCMSDashboard: React.FC<FounderCMSDashboardProps> = ({ onNavi
                                       disabled={busyAction === `user-${u.id}`}
                                       onClick={() =>
                                         setConfirmDelete({
-                                          title: `Suspend ${u.role} Account`,
-                                          message: `Are you sure you want to suspend "${u.name}" (${u.email})? This action will be recorded in the Founder Audit Log.`,
+                                          title: `Suspend ${u.role} Profile`,
+                                          message: `Are you sure you want to suspend "${u.name}" (${u.email})? If published, the profile will immediately be removed from public category listings.`,
                                           onConfirm: async () => {
                                             await handleUserStatusAction(u, 'suspend');
                                           },
@@ -4553,7 +4728,7 @@ export const FounderCMSDashboard: React.FC<FounderCMSDashboardProps> = ({ onNavi
         </div>
       </div>
 
-      {/* Animated User Profile Inspection Modal */}
+      {/* Animated Complete User / Provider Profile Inspection Modal */}
       <AnimatePresence>
         {selectedUserProfile && (
           <motion.div
@@ -4568,16 +4743,42 @@ export const FounderCMSDashboard: React.FC<FounderCMSDashboardProps> = ({ onNavi
               animate={{ scale: 1, opacity: 1, y: 0 }}
               exit={{ scale: 0.95, opacity: 0, y: 10 }}
               onClick={(e) => e.stopPropagation()}
-              className="max-w-lg w-full glass-card rounded-3xl p-6 sm:p-8 border border-cyan-500/35 shadow-2xl space-y-5"
+              className="max-w-xl w-full glass-card rounded-3xl p-6 sm:p-8 border border-cyan-500/35 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto"
             >
               <div className="flex items-start justify-between gap-3 pb-4 border-b border-white/10">
                 <div>
-                  <span className="text-[10px] font-mono uppercase tracking-widest text-cyan-400 block">
-                    {selectedUserProfile.role} Profile
-                  </span>
-                  <h3 className="text-lg font-extrabold text-white mt-0.5">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-[10px] font-mono uppercase tracking-widest text-cyan-400">
+                      {selectedUserProfile.role} Complete Profile
+                    </span>
+                    <span className="px-2 py-0.5 rounded text-[10px] font-mono uppercase bg-white/10 text-white">
+                      Status: {selectedUserProfile.normalizedStatus}
+                    </span>
+                    {selectedUserProfile.sourceCollection === 'service_providers' && (
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] font-mono ${
+                          selectedUserProfile.isPubliclyPublished
+                            ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                            : 'bg-slate-800 text-slate-400 border border-white/10'
+                        }`}
+                      >
+                        {selectedUserProfile.isPubliclyPublished
+                          ? 'Published Live in Public Categories'
+                          : 'Not Publicly Listed'}
+                      </span>
+                    )}
+                  </div>
+                  <h3 className="text-lg font-extrabold text-white mt-1">
                     {selectedUserProfile.name}
                   </h3>
+                  {selectedUserProfile.professionalTitle && (
+                    <p className="text-xs text-emerald-300 font-semibold mt-0.5">
+                      {selectedUserProfile.professionalTitle}
+                      {selectedUserProfile.companyName
+                        ? ` · ${selectedUserProfile.companyName}`
+                        : ''}
+                    </p>
+                  )}
                 </div>
                 <button
                   onClick={() => setSelectedUserProfile(null)}
@@ -4589,14 +4790,16 @@ export const FounderCMSDashboard: React.FC<FounderCMSDashboardProps> = ({ onNavi
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                 <div className="p-3 rounded-xl bg-slate-900/85 border border-white/10">
-                  <div className="text-[10px] text-slate-400 uppercase font-mono">Email</div>
+                  <div className="text-[10px] text-slate-400 uppercase font-mono">
+                    Email (Admin-Only Private PII)
+                  </div>
                   <div className="text-white font-medium mt-0.5 break-all">
                     {selectedUserProfile.email}
                   </div>
                 </div>
                 <div className="p-3 rounded-xl bg-slate-900/85 border border-white/10">
                   <div className="text-[10px] text-slate-400 uppercase font-mono">
-                    Phone / Channel
+                    Phone (Admin-Only Private PII)
                   </div>
                   <div className="text-white font-medium mt-0.5 flex items-center gap-1">
                     <Phone className="w-3 h-3 text-cyan-400" />
@@ -4605,7 +4808,7 @@ export const FounderCMSDashboard: React.FC<FounderCMSDashboardProps> = ({ onNavi
                 </div>
                 <div className="p-3 rounded-xl bg-slate-900/85 border border-white/10">
                   <div className="text-[10px] text-slate-400 uppercase font-mono">
-                    Skill Category / Subject
+                    Submitted Category / Subject
                   </div>
                   <div className="text-cyan-300 font-semibold mt-0.5">
                     {selectedUserProfile.categoryOrSubject}
@@ -4619,34 +4822,103 @@ export const FounderCMSDashboard: React.FC<FounderCMSDashboardProps> = ({ onNavi
                 </div>
               </div>
 
-              <div className="p-4 rounded-2xl bg-slate-900/90 border border-white/10 space-y-1.5 text-xs">
+              {selectedUserProfile.autoMappedCategories.length > 0 && (
+                <div className="p-3.5 rounded-2xl bg-emerald-950/35 border border-emerald-500/30 space-y-2 text-xs">
+                  <div className="text-[10px] font-mono uppercase text-emerald-300">
+                    Automatic Category Publishing Assignment
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {selectedUserProfile.autoMappedCategories.map((cat) => (
+                      <span
+                        key={cat}
+                        className="px-2.5 py-1 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 font-semibold"
+                      >
+                        {cat}
+                      </span>
+                    ))}
+                  </div>
+                  <p className="text-[11px] text-slate-300">
+                    When approved, this profile is automatically published into the above marketplace category section(s) with private email and mobile number stripped.
+                  </p>
+                </div>
+              )}
+
+              {selectedUserProfile.skills.length > 0 && (
+                <div className="p-3.5 rounded-2xl bg-slate-900/90 border border-white/10 space-y-2 text-xs">
+                  <div className="text-[10px] font-mono uppercase text-slate-400">
+                    Verified Skills &amp; Specialties
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {selectedUserProfile.skills.map((skill) => (
+                      <span
+                        key={skill}
+                        className="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-slate-200"
+                      >
+                        {skill}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="p-4 rounded-2xl bg-slate-900/90 border border-white/10 space-y-2 text-xs">
                 <div className="text-[10px] font-mono uppercase text-slate-400">
                   Profile Bio / Submission Details
                 </div>
                 <p className="text-slate-200 leading-relaxed">{selectedUserProfile.bioOrDetails}</p>
-                {typeof selectedUserProfile.experienceYears === 'number' &&
-                  selectedUserProfile.experienceYears > 0 && (
-                    <div className="pt-2 text-emerald-300 font-mono text-[11px]">
+                <div className="flex flex-wrap items-center gap-4 pt-2 text-[11px] font-mono">
+                  {typeof selectedUserProfile.experienceYears === 'number' && (
+                    <span className="text-emerald-300">
                       Experience: {selectedUserProfile.experienceYears} Years
-                    </div>
+                    </span>
                   )}
+                  {selectedUserProfile.portfolioUrl && (
+                    <a
+                      href={selectedUserProfile.portfolioUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-cyan-300 hover:underline break-all"
+                    >
+                      Portfolio: {selectedUserProfile.portfolioUrl}
+                    </a>
+                  )}
+                </div>
               </div>
 
               {selectedUserProfile.sourceCollection !== 'users' && (
                 <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2 border-t border-white/10">
                   <button
-                    onClick={() => handleUserStatusAction(selectedUserProfile, 'activate')}
-                    className="px-4 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                    disabled={busyAction === `user-${selectedUserProfile.id}`}
+                    onClick={() => handleUserStatusAction(selectedUserProfile, 'approve')}
+                    className="px-4 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                   >
                     <UserCheck className="w-3.5 h-3.5" />
-                    <span>Activate / Verify Account</span>
+                    <span>
+                      {selectedUserProfile.sourceCollection === 'service_providers'
+                        ? 'Approve & Auto-Publish to Category'
+                        : 'Approve Profile'}
+                    </span>
                   </button>
+
+                  {(selectedUserProfile.sourceCollection === 'service_providers' ||
+                    selectedUserProfile.sourceCollection === 'community_feedback') && (
+                    <button
+                      disabled={busyAction === `user-${selectedUserProfile.id}`}
+                      onClick={() => handleUserStatusAction(selectedUserProfile, 'reject')}
+                      className="px-4 py-2 rounded-xl bg-orange-500/20 hover:bg-orange-500/30 border border-orange-500/40 text-orange-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      <span>Reject Profile</span>
+                    </button>
+                  )}
+
                   <button
+                    disabled={busyAction === `user-${selectedUserProfile.id}`}
                     onClick={() => handleUserStatusAction(selectedUserProfile, 'suspend')}
-                    className="px-4 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                    className="px-4 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                   >
                     <ShieldAlert className="w-3.5 h-3.5" />
-                    <span>Suspend Account</span>
+                    <span>Suspend Profile</span>
                   </button>
                 </div>
               )}

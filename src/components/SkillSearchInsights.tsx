@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Search, Globe, ExternalLink, Loader2, Sparkles, AlertCircle } from 'lucide-react';
+import { MARKETPLACE_CATEGORIES } from '../data/websiteContent';
 
 interface GroundingSource {
   title: string;
@@ -16,24 +17,14 @@ interface InsightsResult {
   generatedAt: string;
 }
 
-const PRESET_QUERIES = [
-  {
-    label: 'High-demand freelance tech skills in India',
-    focus: 'Technology & Freelancing',
-  },
-  {
-    label: 'Top verified local service trades growing across India',
-    focus: 'Skilled Trades & Services',
-  },
-  {
-    label: 'How peer mentorship accelerates hiring in Indian startups',
-    focus: 'Mentorship & Careers',
-  },
-];
+const CATEGORY_PRESETS = MARKETPLACE_CATEGORIES.map((category) => ({
+  category,
+  query: `Current client demand and verified freelance skill trends for ${category} across India`,
+}));
 
 export const SkillSearchInsights: React.FC = () => {
-  const [query, setQuery] = useState(PRESET_QUERIES[0].label);
-  const [focus, setFocus] = useState(PRESET_QUERIES[0].focus);
+  const [selectedCategory, setSelectedCategory] = useState<string>(CATEGORY_PRESETS[0].category);
+  const [query, setQuery] = useState(CATEGORY_PRESETS[0].query);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<{ message: string; isRateLimit?: boolean } | null>(null);
   const [result, setResult] = useState<InsightsResult | null>(null);
@@ -42,7 +33,7 @@ export const SkillSearchInsights: React.FC = () => {
   const runSearch = async (targetQuery: string, targetFocus: string) => {
     const trimmed = targetQuery.trim();
     if (trimmed.length < 3) {
-      setError({ message: 'Please enter at least 3 characters to explore live skill trends.' });
+      setError({ message: 'Please enter at least 3 characters to explore skill demand insights.' });
       return;
     }
 
@@ -70,7 +61,7 @@ export const SkillSearchInsights: React.FC = () => {
           message:
             typeof payload.error === 'string'
               ? payload.error
-              : 'Unable to fetch live search-grounded insights right now.',
+              : 'Unable to fetch grounded demand insights right now.',
           isRateLimit: response.status === 429 || Boolean(payload.rateLimited),
         });
         return;
@@ -84,7 +75,7 @@ export const SkillSearchInsights: React.FC = () => {
         message:
           err instanceof Error
             ? err.message
-            : 'Unable to reach live skill insights service right now.',
+            : 'Unable to reach grounded skill insights service right now.',
       });
     } finally {
       setLoading(false);
@@ -93,49 +84,64 @@ export const SkillSearchInsights: React.FC = () => {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    runSearch(query, focus);
+    runSearch(query, selectedCategory);
   };
 
   return (
-    <div className="mt-12 glass-card rounded-3xl p-6 sm:p-8 border border-[#08C8F0]/25">
+    <div
+      id="india-demand-insights"
+      className="mt-14 glass-card rounded-3xl p-6 sm:p-8 border border-[#08C8F0]/25"
+    >
       <div className="flex flex-wrap items-start justify-between gap-4 mb-6">
-        <div className="max-w-2xl">
+        <div className="max-w-3xl">
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-[#08C8F0] mb-2">
             <Globe className="w-4 h-4 text-[#27D879]" aria-hidden="true" />
-            <span>Live Google Search Grounding · India Skill Pulse</span>
+            <span>India-Wide Skill Demand Intelligence · Live Search Grounding</span>
           </div>
-          <h3 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
-            Explore Live Indian Skill &amp; Service Market Demand
+          <h3 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight [text-wrap:balance]">
+            Explore Grounded Demand Insights Across India
           </h3>
-          <p className="text-xs sm:text-sm text-slate-300 mt-2 leading-relaxed">
-            Query real-time market demand, emerging digital and vocational skills, or customer service trends across India with live Google Search citations.
+          <p className="text-xs sm:text-sm text-slate-300 mt-2.5 leading-relaxed">
+            Search live, web-grounded demand signals across Indian skill categories and cities. Responses cite real public search sources—SkillConnect never fabricates market statistics, demand figures, or user counts.
           </p>
         </div>
       </div>
 
-      {/* Quick Preset Topics */}
-      <div className="flex flex-wrap gap-2 mb-5" role="group" aria-label="Suggested India skill market topics">
-        {PRESET_QUERIES.map((preset) => (
-          <button
-            key={preset.label}
-            type="button"
-            onClick={() => {
-              setQuery(preset.label);
-              setFocus(preset.focus);
-              runSearch(preset.label, preset.focus);
-            }}
-            disabled={loading}
-            className="px-3 py-1.5 rounded-xl text-xs font-medium bg-[#071426]/80 border border-[#08C8F0]/25 text-slate-200 hover:text-white hover:border-[#08C8F0] transition-colors cursor-pointer disabled:opacity-60"
-          >
-            {preset.label}
-          </button>
-        ))}
+      {/* Category Filter Buttons */}
+      <div
+        className="flex flex-wrap gap-2 mb-5"
+        role="group"
+        aria-label="Select a skill category to explore India demand insights"
+      >
+        {CATEGORY_PRESETS.map((preset) => {
+          const isActive = selectedCategory === preset.category;
+          return (
+            <button
+              key={preset.category}
+              type="button"
+              aria-pressed={isActive}
+              onClick={() => {
+                setSelectedCategory(preset.category);
+                setQuery(preset.query);
+                runSearch(preset.query, preset.category);
+              }}
+              disabled={loading}
+              className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-medium transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap border ${
+                isActive
+                  ? 'bg-[#08C8F0]/20 border-[#08C8F0] text-white'
+                  : 'bg-[#071426]/80 border-white/10 text-slate-300 hover:text-white hover:border-[#08C8F0]/50'
+              }`}
+            >
+              {preset.category}
+            </button>
+          );
+        })}
       </div>
 
       {/* Search Form */}
       <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-3">
         <label htmlFor="skill-pulse-query" className="sr-only">
-          Ask about Indian skill demand or service trends
+          Search Indian skill categories and demand insights
         </label>
         <input
           id="skill-pulse-query"
@@ -143,13 +149,13 @@ export const SkillSearchInsights: React.FC = () => {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           maxLength={220}
-          placeholder="e.g., Most in-demand skills for Indian freelancers in 2026"
+          placeholder="Search demand for Website Development, Digital Marketing, or Video Editing across India..."
           className="flex-1 min-h-[46px] px-4 py-2.5 rounded-xl bg-[#071426]/90 border border-white/15 text-sm text-white placeholder:text-slate-400 focus:outline-none focus:border-[#08C8F0]"
         />
         <button
           type="submit"
           disabled={loading}
-          className="min-h-[46px] px-6 py-2.5 rounded-xl font-semibold text-xs uppercase tracking-wider text-[#071426] bg-gradient-to-r from-[#08C8F0] to-[#27D879] hover:brightness-110 transition-all shadow-[0_0_20px_rgba(8,200,240,0.3)] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+          className="min-h-[46px] px-6 py-2.5 rounded-xl font-semibold text-xs uppercase tracking-wider text-[#071426] bg-gradient-to-r from-[#08C8F0] to-[#27D879] hover:brightness-110 transition-all shadow-[0_0_20px_rgba(8,200,240,0.3)] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 whitespace-nowrap"
         >
           {loading ? (
             <>
@@ -159,7 +165,7 @@ export const SkillSearchInsights: React.FC = () => {
           ) : (
             <>
               <Search className="w-4 h-4" aria-hidden="true" />
-              <span>Lookup Live Insights</span>
+              <span>Explore Insights</span>
             </>
           )}
         </button>
@@ -191,9 +197,9 @@ export const SkillSearchInsights: React.FC = () => {
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#27D879] font-semibold">
             <span className="flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-              Live Search-Grounded Market Brief
+              Grounded Demand Brief · {result.focus}
             </span>
-            <span className="text-[11px] font-normal text-slate-400">
+            <span className="text-[11px] font-normal text-slate-400 tabular-nums">
               {new Date(result.generatedAt).toLocaleTimeString('en-IN', {
                 hour: '2-digit',
                 minute: '2-digit',
@@ -208,7 +214,7 @@ export const SkillSearchInsights: React.FC = () => {
           {result.sources.length > 0 && (
             <div className="pt-3 border-t border-white/10 space-y-2.5">
               <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                Verified Google Search Sources
+                Verified Search Sources
               </div>
               <div className="flex flex-wrap gap-2">
                 {result.sources.map((src) => (

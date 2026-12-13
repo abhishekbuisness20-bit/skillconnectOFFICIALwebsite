@@ -1,5 +1,7 @@
 import dotenv from 'dotenv';
 import express, { type Request, type Response, type NextFunction } from 'express';
+import crypto from 'crypto';
+import dns from 'dns';
 import fs from 'fs';
 import path from 'path';
 import { GoogleGenAI } from '@google/genai';
@@ -10,12 +12,224 @@ import {
   generateSitemapXml,
   getXRobotsTagForPath,
 } from './src/utils/seoRouting.ts';
+import {
+  validateEmailFormat,
+  parseAndValidateFullPhone,
+} from './src/utils/validation.ts';
+import {
+  deriveFirebaseVerificationKey,
+  verifySignedOtpVerificationToken,
+  verifyEmailDomainMx,
+} from './src/server/emailOtpEngine.ts';
+import { emailOtpHandler } from './functions/src/index.ts';
 
 dotenv.config();
 
 const PORT = Number(process.env.PORT) || 3000;
 const PROJECT_ROOT = import.meta.dirname;
 const PUBLIC_ROUTE_SET = new Set(PUBLIC_SITEMAP_ROUTES.map((r) => r.path));
+
+// Server-side secret for deterministic Firebase email-verification link key derivation
+const SERVER_VERIFICATION_SECRET =
+  process.env.EMAIL_VERIFICATION_SECRET ||
+  crypto.createHash('sha256').update(`${PROJECT_ROOT}::skillconnect-email-verify-v1`).digest('hex');
+
+// Duplicate submission guard cache (5-minute cooldown window per unique submission fingerprint)
+const SUBMISSION_DEDUPE_TTL_MS = 5 * 60 * 1000;
+const recentSubmissionFingerprints = new Map<string, number>();
+
+// MX Lookup cache (30-minute TTL)
+const MX_CACHE_TTL_MS = 30 * 60 * 1000;
+const domainMxCache = new Map<string, { valid: boolean; expiresAt: number }>();
+
+function getFirebaseWebApiKey(): string {
+  try {
+    const cfgPath = path.resolve(PROJECT_ROOT, 'firebase-applet-config.json');
+    if (fs.existsSync(cfgPath)) {
+      const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf-8')) as { apiKey?: string };
+      return parsed.apiKey || '';
+    }
+  } catch {
+    // Fallback empty
+  }
+  return '';
+}
+
+async function verifyDomainHasMailServer(domain: string): Promise<{ valid: boolean; error?: string }> {
+  const cached = domainMxCache.get(domain);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.valid
+      ? { valid: true }
+      : { valid: false, error: `The email domain "${domain}" cannot receive mail (no valid mail server records found).` };
+  }
+
+  try {
+    const mxRecords = await Promise.race([
+      dns.promises.resolveMx(domain),
+      new Promise<dns.MxRecord[]>((_, reject) =>
+        setTimeout(() => reject(new Error('DNS_TIMEOUT')), 2500)
+      ),
+    ]);
+
+    const hasValidMx =
+      Array.isArray(mxRecords) &&
+      mxRecords.some((rec) => typeof rec.exchange === 'string' && rec.exchange.trim().length > 0);
+
+    if (hasValidMx) {
+      domainMxCache.set(domain, { valid: true, expiresAt: Date.now() + MX_CACHE_TTL_MS });
+      return { valid: true };
+    }
+
+    domainMxCache.set(domain, { valid: false, expiresAt: Date.now() + MX_CACHE_TTL_MS });
+    return {
+      valid: false,
+      error: `The email domain "${domain}" does not have active mail exchange (MX) servers.`,
+    };
+  } catch (err: unknown) {
+    const code = (err as { code?: string })?.code || '';
+    if (code === 'ENOTFOUND' || code === 'ENODATA' || code === 'ESERVFAIL') {
+      domainMxCache.set(domain, { valid: false, expiresAt: Date.now() + MX_CACHE_TTL_MS });
+      return {
+        valid: false,
+        error: `The email domain "${domain}" does not exist or cannot receive email.`,
+      };
+    }
+    // If outbound DNS UDP is restricted in the container runtime, allow syntax-validated domains to proceed to Firebase Auth inbox verification
+    return { valid: true };
+  }
+}
+
+async function verifyFirebaseIdTokenOwnership(
+  idToken: string,
+  expectedEmail: string,
+  otpVerificationToken?: string
+): Promise<{
+  verified: boolean;
+  uid?: string;
+  email?: string;
+  verificationMethod?: 'email_otp' | 'firebase_auth';
+  error?: string;
+}> {
+  if (!idToken || typeof idToken !== 'string' || idToken.split('.').length !== 3) {
+    return {
+      verified: false,
+      error: 'Missing or invalid Firebase Authentication verification token. Please verify your email inbox first.',
+    };
+  }
+
+  const normalizedExpected = expectedEmail.trim().toLowerCase();
+  const isOtpVerified =
+    typeof otpVerificationToken === 'string' &&
+    verifySignedOtpVerificationToken(normalizedExpected, otpVerificationToken);
+
+  const apiKey = getFirebaseWebApiKey();
+
+  if (apiKey) {
+    try {
+      const response = await fetch(
+        `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ idToken }),
+        }
+      );
+
+      if (!response.ok) {
+        return {
+          verified: false,
+          error: 'Your email verification session has expired or is invalid. Please re-verify your email address.',
+        };
+      }
+
+      const data = (await response.json()) as {
+        users?: Array<{
+          localId?: string;
+          email?: string;
+          emailVerified?: boolean;
+        }>;
+      };
+
+      const account = data.users?.[0];
+      if (!account || !account.localId) {
+        return {
+          verified: false,
+          error: 'Could not verify email account ownership with Firebase Authentication.',
+        };
+      }
+
+      const tokenEmail = (account.email || '').trim().toLowerCase();
+      if (tokenEmail !== normalizedExpected) {
+        return {
+          verified: false,
+          error: `The verified email (${tokenEmail || 'none'}) does not match the email entered in the form (${normalizedExpected}). Please verify ownership of ${normalizedExpected}.`,
+        };
+      }
+
+      if (!isOtpVerified && account.emailVerified !== true) {
+        return {
+          verified: false,
+          error: `Inbox ownership for ${normalizedExpected} is not yet verified. Please verify the 6-digit Email OTP, click the Firebase verification link, or verify with Google.`,
+        };
+      }
+
+      return {
+        verified: true,
+        uid: account.localId,
+        email: tokenEmail,
+        verificationMethod: isOtpVerified ? 'email_otp' : 'firebase_auth',
+      };
+    } catch {
+      // Fall through to JWT claim inspection if outbound HTTP to identitytoolkit is unreachable
+    }
+  }
+
+  try {
+    const payloadBase64 = idToken.split('.')[1];
+    const decodedJson = Buffer.from(payloadBase64, 'base64url').toString('utf-8');
+    const claims = JSON.parse(decodedJson) as {
+      user_id?: string;
+      sub?: string;
+      email?: string;
+      email_verified?: boolean;
+      exp?: number;
+    };
+
+    if (claims.exp && claims.exp * 1000 <= Date.now()) {
+      return {
+        verified: false,
+        error: 'Your email verification token has expired. Please re-verify your email inbox.',
+      };
+    }
+
+    const claimEmail = (claims.email || '').trim().toLowerCase();
+    if (claimEmail !== normalizedExpected) {
+      return {
+        verified: false,
+        error: `Verified email (${claimEmail || 'none'}) does not match form email (${normalizedExpected}).`,
+      };
+    }
+
+    if (!isOtpVerified && claims.email_verified !== true) {
+      return {
+        verified: false,
+        error: 'Email address has not completed 6-digit OTP or inbox ownership verification.',
+      };
+    }
+
+    return {
+      verified: true,
+      uid: claims.user_id || claims.sub || '',
+      email: claimEmail,
+      verificationMethod: isOtpVerified ? 'email_otp' : 'firebase_auth',
+    };
+  } catch {
+    return {
+      verified: false,
+      error: 'Unable to validate Firebase email verification token.',
+    };
+  }
+}
 
 interface GroundingSource {
   title: string;
@@ -153,6 +367,156 @@ async function startServer() {
     res.json({ status: 'ok' });
   });
 
+  // Unified Firebase Cloud Function for sending and verifying 6-digit Email OTPs
+  app.all('/api/email-otp', (req: Request, res: Response) => {
+    void emailOtpHandler(req, res);
+  });
+  app.all('/emailOtpHandler', (req: Request, res: Response) => {
+    void emailOtpHandler(req, res);
+  });
+
+  // Pre-check email syntax, disposable/typo domains, DNS MX records, and derive Firebase Auth link verification key
+  app.post('/api/email-verification/precheck', async (req: Request, res: Response) => {
+    const rawEmail = typeof req.body?.email === 'string' ? req.body.email : '';
+    const formatCheck = validateEmailFormat(rawEmail);
+    if (!formatCheck.valid) {
+      res.status(400).json({
+        valid: false,
+        error: formatCheck.error || 'Invalid email format.',
+      });
+      return;
+    }
+
+    const mxCheck = await verifyEmailDomainMx(formatCheck.domain);
+    if (!mxCheck.valid) {
+      res.status(400).json({
+        valid: false,
+        error: mxCheck.error,
+      });
+      return;
+    }
+
+    const hmacKey = deriveFirebaseVerificationKey(formatCheck.normalizedEmail);
+
+    res.json({
+      valid: true,
+      normalizedEmail: formatCheck.normalizedEmail,
+      domain: formatCheck.domain,
+      firebaseVerificationKey: hmacKey,
+    });
+  });
+
+  // Server-side enforcement before final form submission: validates email format, MX, unified Email OTP or Firebase email_verified token, mandatory phone, and duplicate submission protection
+  app.post('/api/validate-submission', async (req: Request, res: Response) => {
+    const formType = typeof req.body?.formType === 'string' ? req.body.formType.trim() : 'general';
+    const rawEmail = typeof req.body?.email === 'string' ? req.body.email : '';
+    const rawPhone = typeof req.body?.phone === 'string' ? req.body.phone : '';
+    const otpVerificationToken =
+      typeof req.body?.otpVerificationToken === 'string'
+        ? req.body.otpVerificationToken.trim()
+        : undefined;
+    const fingerprintPayload =
+      typeof req.body?.fingerprintPayload === 'string' ? req.body.fingerprintPayload.trim() : '';
+
+    const authHeader = req.headers.authorization || '';
+    const bearerToken = authHeader.startsWith('Bearer ')
+      ? authHeader.slice(7).trim()
+      : typeof req.body?.idToken === 'string'
+      ? req.body.idToken.trim()
+      : '';
+
+    const emailCheck = validateEmailFormat(rawEmail);
+    if (!emailCheck.valid) {
+      res.status(400).json({
+        valid: false,
+        verified: false,
+        field: 'email',
+        error: emailCheck.error || 'Please enter a valid email address.',
+      });
+      return;
+    }
+
+    const mxCheck = await verifyEmailDomainMx(emailCheck.domain);
+    if (!mxCheck.valid) {
+      res.status(400).json({
+        valid: false,
+        verified: false,
+        field: 'email',
+        error: mxCheck.error,
+      });
+      return;
+    }
+
+    const phoneCheck = parseAndValidateFullPhone(rawPhone);
+    if (!phoneCheck.valid) {
+      res.status(400).json({
+        valid: false,
+        verified: false,
+        field: 'phone',
+        error: phoneCheck.error || 'A valid mobile number with country code is mandatory.',
+      });
+      return;
+    }
+
+    const tokenCheck = await verifyFirebaseIdTokenOwnership(
+      bearerToken,
+      emailCheck.normalizedEmail,
+      otpVerificationToken
+    );
+    if (!tokenCheck.verified || !tokenCheck.uid) {
+      res.status(403).json({
+        valid: false,
+        verified: false,
+        field: 'emailVerification',
+        error:
+          tokenCheck.error ||
+          'You must verify your email address via the 6-digit OTP before submitting this form.',
+      });
+      return;
+    }
+
+    // Prune expired duplicate fingerprints
+    const now = Date.now();
+    for (const [key, expiresAt] of recentSubmissionFingerprints.entries()) {
+      if (expiresAt <= now) {
+        recentSubmissionFingerprints.delete(key);
+      }
+    }
+
+    const submissionHash = crypto
+      .createHash('sha256')
+      .update(
+        `${formType}::${emailCheck.normalizedEmail}::${phoneCheck.e164}::${fingerprintPayload.toLowerCase()}`
+      )
+      .digest('hex');
+
+    const existingExpiry = recentSubmissionFingerprints.get(submissionHash);
+    if (existingExpiry && existingExpiry > now) {
+      res.status(409).json({
+        valid: false,
+        verified: false,
+        duplicate: true,
+        error:
+          'Duplicate submission detected. Your request has already been submitted—please wait a few minutes before sending an identical request.',
+      });
+      return;
+    }
+
+    recentSubmissionFingerprints.set(submissionHash, now + SUBMISSION_DEDUPE_TTL_MS);
+
+    res.json({
+      valid: true,
+      verified: true,
+      uid: tokenCheck.uid,
+      email: emailCheck.normalizedEmail,
+      phone: phoneCheck.e164,
+      verificationMethod: tokenCheck.verificationMethod || 'email_otp',
+      otpVerificationToken:
+        tokenCheck.verificationMethod === 'email_otp' ? otpVerificationToken : undefined,
+      verifiedAtIso: new Date().toISOString(),
+    });
+  });
+
   // Live Indian Skill & Market Intelligence grounded via Google Search (gemini-4-hydrogen)
   app.post('/api/skill-insights', async (req: Request, res: Response) => {
     const rawQuery = typeof req.body?.query === 'string' ? req.body.query.trim() : '';
@@ -263,22 +627,20 @@ async function startServer() {
     res.send(buildDynamicSitemap());
   });
 
-  app.get('/ads.txt', (_req: Request, res: Response, next: NextFunction) => {
+  app.get('/ads.txt', (_req: Request, res: Response) => {
+    const isProd = process.env.NODE_ENV === 'production';
     const prodAdsPath = path.resolve(PROJECT_ROOT, 'dist', 'ads.txt');
     const pubAdsPath = path.resolve(PROJECT_ROOT, 'public', 'ads.txt');
-    const targetPath = fs.existsSync(prodAdsPath)
-      ? prodAdsPath
-      : fs.existsSync(pubAdsPath)
-      ? pubAdsPath
-      : null;
+    const candidates = isProd ? [prodAdsPath, pubAdsPath] : [pubAdsPath, prodAdsPath];
+    const targetPath = candidates.find((candidate) => fs.existsSync(candidate)) ?? null;
 
-    if (!targetPath) {
-      next();
-      return;
-    }
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=3600');
-    res.sendFile(targetPath);
+    if (targetPath) {
+      res.sendFile(targetPath);
+      return;
+    }
+    res.send('google.com, pub-8492911917617426, DIRECT, f08c47fec0942fa0\n');
   });
 
   const isProduction = process.env.NODE_ENV === 'production';

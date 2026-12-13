@@ -1,6 +1,20 @@
 import React, { useState, useEffect } from 'react';
-import { X, Check, Star, AlertCircle, MessageSquare, User, MapPin, Briefcase, Loader2, Database } from 'lucide-react';
+import {
+  X,
+  Check,
+  Star,
+  AlertCircle,
+  MessageSquare,
+  User,
+  MapPin,
+  Briefcase,
+  Loader2,
+  Database,
+} from 'lucide-react';
 import { submitCommunityFeedback } from '../services/firestoreService';
+import { EmailVerificationField } from './EmailVerificationField';
+import { PhoneInputField } from './PhoneInputField';
+import { validateEmailFormat, validateMobileNumber } from '../utils/validation';
 
 interface SubmitFeedbackModalProps {
   isOpen: boolean;
@@ -14,6 +28,10 @@ export const SubmitFeedbackModal: React.FC<SubmitFeedbackModalProps> = ({
   onSuccess,
 }) => {
   const [testerName, setTesterName] = useState('');
+  const [email, setEmail] = useState('');
+  const [isEmailVerified, setIsEmailVerified] = useState(false);
+  const [countryCode, setCountryCode] = useState('+91');
+  const [phoneNumber, setPhoneNumber] = useState('');
   const [role, setRole] = useState('');
   const [city, setCity] = useState('');
   const [category, setCategory] = useState<'trades' | 'tech' | 'mentorship' | 'general'>('tech');
@@ -40,8 +58,20 @@ export const SubmitFeedbackModal: React.FC<SubmitFeedbackModalProps> = ({
     if (!testerName.trim() || testerName.trim().length < 2) {
       errs.testerName = 'Please enter your full name (at least 2 characters).';
     }
+    const emailCheck = validateEmailFormat(email);
+    if (!emailCheck.valid) {
+      errs.email = emailCheck.error || 'Please enter a valid email address.';
+    } else if (!isEmailVerified) {
+      errs.email =
+        'Email OTP verification required: Click "Send 6-Digit OTP" and verify your 6-digit code before submitting feedback.';
+    }
+    const phoneCheck = validateMobileNumber(countryCode, phoneNumber);
+    if (!phoneCheck.valid) {
+      errs.phone = phoneCheck.error || 'A valid mobile number with country code is required.';
+    }
     if (!role.trim() || role.trim().length < 2) {
-      errs.role = 'Please specify your profession or role (e.g. Electrician, React Developer, Student).';
+      errs.role =
+        'Please specify your profession or role (e.g. Electrician, React Developer, Student).';
     }
     if (!city.trim() || city.trim().length < 2) {
       errs.city = 'Please provide your city in India.';
@@ -55,12 +85,16 @@ export const SubmitFeedbackModal: React.FC<SubmitFeedbackModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setErrors({});
     if (!validate()) return;
 
+    const phoneCheck = validateMobileNumber(countryCode, phoneNumber);
     setIsSubmitting(true);
     try {
       await submitCommunityFeedback({
         testerName: testerName.trim(),
+        email: email.trim(),
+        phone: phoneCheck.e164,
         role: role.trim(),
         city: city.trim(),
         category,
@@ -69,9 +103,13 @@ export const SubmitFeedbackModal: React.FC<SubmitFeedbackModalProps> = ({
       });
       setSubmitted(true);
       if (onSuccess) onSuccess();
-    } catch (err) {
+    } catch (err: any) {
       console.error('Feedback submission error:', err);
-      setErrors({ form: 'Unable to submit feedback right now. Please check your connection.' });
+      setErrors({
+        form:
+          err?.message ||
+          'Unable to submit feedback right now. Please ensure your email inbox is verified and your mobile number is valid.',
+      });
     } finally {
       setIsSubmitting(false);
     }
@@ -80,6 +118,7 @@ export const SubmitFeedbackModal: React.FC<SubmitFeedbackModalProps> = ({
   const handleReset = () => {
     setSubmitted(false);
     setTesterName('');
+    setPhoneNumber('');
     setRole('');
     setCity('');
     setComment('');
@@ -104,7 +143,7 @@ export const SubmitFeedbackModal: React.FC<SubmitFeedbackModalProps> = ({
               Share Your Pre-Launch Feedback
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              Help Abhishek Singh and the team calibrate platform performance ahead of the 8 Nov 2026 launch.
+              Help Abhishek Singh and the team calibrate platform performance ahead of the 1 January 2027 launch.
             </p>
           </div>
           <button
@@ -122,13 +161,16 @@ export const SubmitFeedbackModal: React.FC<SubmitFeedbackModalProps> = ({
             <div className="w-14 h-14 mx-auto rounded-full bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-emerald-400">
               <Check className="w-7 h-7" aria-hidden="true" />
             </div>
-            <h3 className="text-base font-bold text-white">Feedback Submitted Successfully!</h3>
+            <h3 className="text-base font-bold text-white">
+              Verified Feedback Submitted Successfully!
+            </h3>
             <p className="text-xs text-slate-300 leading-relaxed max-w-sm mx-auto">
-              Your testimonial has been committed to SkillConnect Cloud Firestore (<strong className="text-cyan-400">global-capsule-zbcxw</strong>) under verification review. Abhishek Singh and the moderation team review all community contributions.
+              Your verified testimonial has been committed to SkillConnect Cloud Firestore (
+              <strong className="text-cyan-400">global-capsule-zbcxw</strong>) under moderation review. Your email and mobile number remain strictly private.
             </p>
             <div className="p-3 bg-cyan-950/40 border border-cyan-500/20 rounded-xl text-xs text-cyan-200 flex items-center justify-center gap-2">
               <Database className="w-4 h-4 text-cyan-400" aria-hidden="true" />
-              <span>Status: Pending Review & Verification</span>
+              <span>Status: Pending Review &amp; Verification</span>
             </div>
             <div className="pt-2">
               <button
@@ -136,14 +178,17 @@ export const SubmitFeedbackModal: React.FC<SubmitFeedbackModalProps> = ({
                 onClick={handleReset}
                 className="px-6 py-2.5 rounded-xl font-semibold text-xs uppercase tracking-wider text-white bg-gradient-to-r from-cyan-500 to-purple-600 hover:from-cyan-400 hover:to-purple-500 cursor-pointer"
               >
-                Close & Return
+                Close &amp; Return
               </button>
             </div>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="space-y-3.5 text-xs" noValidate>
+          <form onSubmit={handleSubmit} className="space-y-4 text-xs" noValidate>
             {errors.form && (
-              <div role="alert" className="p-3 bg-rose-950/40 border border-rose-500/30 rounded-xl text-rose-300 text-xs flex items-center gap-2">
+              <div
+                role="alert"
+                className="p-3 bg-rose-950/40 border border-rose-500/30 rounded-xl text-rose-300 text-xs flex items-center gap-2"
+              >
                 <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>{errors.form}</span>
               </div>
@@ -151,11 +196,17 @@ export const SubmitFeedbackModal: React.FC<SubmitFeedbackModalProps> = ({
 
             {/* Tester Name */}
             <div>
-              <label htmlFor="feedback-tester-name" className="block text-slate-300 font-semibold mb-1">
-                Your Full Name <span className="text-cyan-400" aria-hidden="true">*</span>
+              <label
+                htmlFor="feedback-tester-name"
+                className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5"
+              >
+                Your Full Name <span className="text-rose-400">*</span>
               </label>
               <div className="relative">
-                <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" aria-hidden="true" />
+                <User
+                  className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none"
+                  aria-hidden="true"
+                />
                 <input
                   id="feedback-tester-name"
                   type="text"
@@ -165,20 +216,59 @@ export const SubmitFeedbackModal: React.FC<SubmitFeedbackModalProps> = ({
                   placeholder="e.g. Arvind Mishra"
                   aria-invalid={Boolean(errors.testerName)}
                   aria-describedby={errors.testerName ? 'feedback-name-error' : undefined}
-                  className="w-full pl-9 pr-3 py-2 bg-slate-900/80 border border-white/10 rounded-xl text-sm text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400"
+                  className="w-full pl-9 pr-3 py-2.5 bg-slate-950/90 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400"
                 />
               </div>
-              {errors.testerName && <p id="feedback-name-error" role="alert" className="text-[11px] text-rose-400 mt-1">{errors.testerName}</p>}
+              {errors.testerName && (
+                <p id="feedback-name-error" role="alert" className="text-[11px] text-rose-400 mt-1">
+                  {errors.testerName}
+                </p>
+              )}
             </div>
+
+            {/* Centralized 6-Digit Email OTP Verification */}
+            <EmailVerificationField
+              id="feedback-email"
+              formType="community_feedback"
+              email={email}
+              onEmailChange={(val) => {
+                setEmail(val);
+                if (errors.email) setErrors((prev) => ({ ...prev, email: '' }));
+              }}
+              onVerificationChange={(verified) => {
+                setIsEmailVerified(verified);
+                if (verified && errors.email) setErrors((prev) => ({ ...prev, email: '' }));
+              }}
+              externalError={errors.email || null}
+            />
+
+            {/* Mandatory Mobile Number */}
+            <PhoneInputField
+              id="feedback-phone"
+              countryCode={countryCode}
+              onCountryCodeChange={setCountryCode}
+              phoneNumber={phoneNumber}
+              onPhoneNumberChange={(val) => {
+                setPhoneNumber(val);
+                if (errors.phone) setErrors((prev) => ({ ...prev, phone: '' }));
+              }}
+              externalError={errors.phone || null}
+            />
 
             {/* Role & Profession */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label htmlFor="feedback-role" className="block text-slate-300 font-semibold mb-1">
-                  Profession / Role <span className="text-cyan-400" aria-hidden="true">*</span>
+                <label
+                  htmlFor="feedback-role"
+                  className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5"
+                >
+                  Profession / Role <span className="text-rose-400">*</span>
                 </label>
                 <div className="relative">
-                  <Briefcase className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" aria-hidden="true" />
+                  <Briefcase
+                    className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none"
+                    aria-hidden="true"
+                  />
                   <input
                     id="feedback-role"
                     type="text"
@@ -188,18 +278,28 @@ export const SubmitFeedbackModal: React.FC<SubmitFeedbackModalProps> = ({
                     placeholder="e.g. Electrician / Frontend Dev"
                     aria-invalid={Boolean(errors.role)}
                     aria-describedby={errors.role ? 'feedback-role-error' : undefined}
-                    className="w-full pl-9 pr-3 py-2 bg-slate-900/80 border border-white/10 rounded-xl text-sm text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400"
+                    className="w-full pl-9 pr-3 py-2.5 bg-slate-950/90 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400"
                   />
                 </div>
-                {errors.role && <p id="feedback-role-error" role="alert" className="text-[11px] text-rose-400 mt-1">{errors.role}</p>}
+                {errors.role && (
+                  <p id="feedback-role-error" role="alert" className="text-[11px] text-rose-400 mt-1">
+                    {errors.role}
+                  </p>
+                )}
               </div>
 
               <div>
-                <label htmlFor="feedback-city" className="block text-slate-300 font-semibold mb-1">
-                  City (India) <span className="text-cyan-400" aria-hidden="true">*</span>
+                <label
+                  htmlFor="feedback-city"
+                  className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5"
+                >
+                  City (India) <span className="text-rose-400">*</span>
                 </label>
                 <div className="relative">
-                  <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" aria-hidden="true" />
+                  <MapPin
+                    className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none"
+                    aria-hidden="true"
+                  />
                   <input
                     id="feedback-city"
                     type="text"
@@ -209,37 +309,61 @@ export const SubmitFeedbackModal: React.FC<SubmitFeedbackModalProps> = ({
                     placeholder="e.g. Pune, Lucknow, Jaipur"
                     aria-invalid={Boolean(errors.city)}
                     aria-describedby={errors.city ? 'feedback-city-error' : undefined}
-                    className="w-full pl-9 pr-3 py-2 bg-slate-900/80 border border-white/10 rounded-xl text-sm text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400"
+                    className="w-full pl-9 pr-3 py-2.5 bg-slate-950/90 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400"
                   />
                 </div>
-                {errors.city && <p id="feedback-city-error" role="alert" className="text-[11px] text-rose-400 mt-1">{errors.city}</p>}
+                {errors.city && (
+                  <p id="feedback-city-error" role="alert" className="text-[11px] text-rose-400 mt-1">
+                    {errors.city}
+                  </p>
+                )}
               </div>
             </div>
 
             {/* Category & Rating */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label htmlFor="feedback-category" className="block text-slate-300 font-semibold mb-1">
+                <label
+                  htmlFor="feedback-category"
+                  className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5"
+                >
                   Domain / Category
                 </label>
                 <select
                   id="feedback-category"
                   value={category}
-                  onChange={(e) => setCategory(e.target.value as 'trades' | 'tech' | 'mentorship' | 'general')}
-                  className="w-full px-3 py-2 bg-slate-900/80 border border-white/10 rounded-xl text-xs text-white focus:outline-none focus:border-cyan-400"
+                  onChange={(e) =>
+                    setCategory(e.target.value as 'trades' | 'tech' | 'mentorship' | 'general')
+                  }
+                  className="w-full px-3 py-2.5 bg-slate-950/90 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:border-cyan-400"
                 >
-                  <option value="tech" className="bg-slate-900 text-white">Tech &amp; Development</option>
-                  <option value="trades" className="bg-slate-900 text-white">Skilled Trades &amp; Services</option>
-                  <option value="mentorship" className="bg-slate-900 text-white">Mentorship &amp; Teaching</option>
-                  <option value="general" className="bg-slate-900 text-white">General Platform Experience</option>
+                  <option value="tech" className="bg-slate-900 text-white">
+                    Tech &amp; Development
+                  </option>
+                  <option value="trades" className="bg-slate-900 text-white">
+                    Skilled Trades &amp; Services
+                  </option>
+                  <option value="mentorship" className="bg-slate-900 text-white">
+                    Mentorship &amp; Teaching
+                  </option>
+                  <option value="general" className="bg-slate-900 text-white">
+                    General Platform Experience
+                  </option>
                 </select>
               </div>
 
               <div>
-                <span id="feedback-rating-label" className="block text-slate-300 font-semibold mb-1">
+                <span
+                  id="feedback-rating-label"
+                  className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5"
+                >
                   Overall Rating
                 </span>
-                <div role="group" aria-labelledby="feedback-rating-label" className="flex items-center gap-1.5 py-1">
+                <div
+                  role="group"
+                  aria-labelledby="feedback-rating-label"
+                  className="flex items-center gap-1.5 py-1"
+                >
                   {[1, 2, 3, 4, 5].map((star) => (
                     <button
                       key={star}
@@ -252,9 +376,7 @@ export const SubmitFeedbackModal: React.FC<SubmitFeedbackModalProps> = ({
                       <Star
                         aria-hidden="true"
                         className={`w-5 h-5 ${
-                          star <= rating
-                            ? 'text-amber-400 fill-amber-400'
-                            : 'text-slate-500'
+                          star <= rating ? 'text-amber-400 fill-amber-400' : 'text-slate-500'
                         }`}
                       />
                     </button>
@@ -266,8 +388,11 @@ export const SubmitFeedbackModal: React.FC<SubmitFeedbackModalProps> = ({
 
             {/* Feedback / Testimonial Text */}
             <div>
-              <label htmlFor="feedback-comment" className="block text-slate-300 font-semibold mb-1">
-                Your Experience / Feedback <span className="text-cyan-400" aria-hidden="true">*</span>
+              <label
+                htmlFor="feedback-comment"
+                className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5"
+              >
+                Your Experience / Feedback <span className="text-rose-400">*</span>
               </label>
               <textarea
                 id="feedback-comment"
@@ -278,9 +403,13 @@ export const SubmitFeedbackModal: React.FC<SubmitFeedbackModalProps> = ({
                 placeholder="Share your experience with SkillConnect features, interface design, speed, or mentorship barter..."
                 aria-invalid={Boolean(errors.comment)}
                 aria-describedby={errors.comment ? 'feedback-comment-error' : undefined}
-                className="w-full px-3 py-2 bg-slate-900/80 border border-white/10 rounded-xl text-sm text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400 resize-y"
+                className="w-full px-3 py-2.5 bg-slate-950/90 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400 resize-y"
               />
-              {errors.comment && <p id="feedback-comment-error" role="alert" className="text-[11px] text-rose-400 mt-1">{errors.comment}</p>}
+              {errors.comment && (
+                <p id="feedback-comment-error" role="alert" className="text-[11px] text-rose-400 mt-1">
+                  {errors.comment}
+                </p>
+              )}
             </div>
 
             {/* Submit Button */}
@@ -293,12 +422,12 @@ export const SubmitFeedbackModal: React.FC<SubmitFeedbackModalProps> = ({
                 {isSubmitting ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Committing to Firestore...</span>
+                    <span>Verifying &amp; Committing to Firestore...</span>
                   </>
                 ) : (
                   <>
                     <MessageSquare className="w-4 h-4" />
-                    <span>Submit Community Feedback</span>
+                    <span>Submit Verified Community Feedback</span>
                   </>
                 )}
               </button>

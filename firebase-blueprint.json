@@ -2,66 +2,138 @@
   "entities": {
     "ContactInquiry": {
       "title": "Contact Inquiry",
-      "description": "General or business inquiry submitted through the SkillConnect contact form.",
+      "description": "General or business inquiry submitted through the SkillConnect contact form with verified email ownership and mandatory mobile number.",
       "type": "object",
       "properties": {
         "fullName": { "type": "string", "minLength": 2, "maxLength": 100 },
         "email": { "type": "string", "minLength": 5, "maxLength": 120 },
+        "phone": { "type": "string", "minLength": 10, "maxLength": 20 },
+        "inquiryType": { "type": "string", "maxLength": 80 },
         "subject": { "type": "string", "minLength": 2, "maxLength": 150 },
         "message": { "type": "string", "minLength": 10, "maxLength": 2000 },
-        "status": { "type": "string", "enum": ["pending", "reviewed", "resolved"] },
+        "emailVerified": { "type": "boolean" },
+        "verifiedUid": { "type": "string", "maxLength": 128 },
+        "emailVerifiedAt": { "type": "string", "format": "date-time" },
+        "otpVerificationToken": { "type": "string", "minLength": 64, "maxLength": 64 },
+        "status": { "type": "string", "enum": ["pending", "reviewed", "resolved", "active", "suspended"] },
         "createdAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["fullName", "email", "subject", "message", "status", "createdAt"]
+      "required": ["fullName", "email", "phone", "subject", "message", "emailVerified", "verifiedUid", "emailVerifiedAt", "status", "createdAt"]
     },
     "ActivityReport": {
       "title": "Activity Report",
-      "description": "User activity dispatch from platform feature interaction modals.",
+      "description": "User activity dispatch, job/apprenticeship application, specialist requirement, or deletion request with verified email ownership and mandatory mobile number.",
       "type": "object",
       "properties": {
         "actionType": { "type": "string", "minLength": 2, "maxLength": 100 },
         "targetFeature": { "type": "string", "maxLength": 100 },
         "customerName": { "type": "string", "minLength": 2, "maxLength": 100 },
         "customerEmail": { "type": "string", "minLength": 5, "maxLength": 120 },
+        "phone": { "type": "string", "minLength": 10, "maxLength": 20 },
         "details": { "type": "string", "minLength": 5, "maxLength": 2500 },
-        "status": { "type": "string", "enum": ["new", "in_review", "contacted"] },
+        "emailVerified": { "type": "boolean" },
+        "verifiedUid": { "type": "string", "maxLength": 128 },
+        "emailVerifiedAt": { "type": "string", "format": "date-time" },
+        "otpVerificationToken": { "type": "string", "minLength": 64, "maxLength": 64 },
+        "status": { "type": "string", "enum": ["new", "in_review", "contacted", "active", "suspended"] },
         "createdAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["actionType", "customerName", "customerEmail", "details", "status", "createdAt"]
+      "required": ["actionType", "customerName", "customerEmail", "phone", "details", "emailVerified", "verifiedUid", "emailVerifiedAt", "status", "createdAt"]
     },
     "ServiceProvider": {
       "title": "Service Provider",
-      "description": "Early registration profile for Indian skilled service professionals.",
+      "description": "Early registration profile for Indian skilled service professionals with verified email ownership and mandatory mobile number.",
       "type": "object",
       "properties": {
         "fullName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "companyName": { "type": "string", "maxLength": 120 },
+        "professionalTitle": { "type": "string", "maxLength": 100 },
+        "photoUrl": { "type": "string", "maxLength": 500 },
         "phone": { "type": "string", "minLength": 10, "maxLength": 20 },
         "email": { "type": "string", "minLength": 5, "maxLength": 120 },
         "category": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "categories": { "type": "array" },
+        "skills": { "type": "array" },
         "city": { "type": "string", "minLength": 2, "maxLength": 60 },
         "state": { "type": "string", "minLength": 2, "maxLength": 60 },
         "experienceYears": { "type": "number" },
+        "portfolioUrl": { "type": "string", "maxLength": 300 },
         "bio": { "type": "string", "minLength": 10, "maxLength": 1000 },
-        "status": { "type": "string", "enum": ["pending_verification", "approved", "rejected"] },
+        "emailVerified": { "type": "boolean" },
+        "verifiedUid": { "type": "string", "maxLength": 128 },
+        "emailVerifiedAt": { "type": "string", "format": "date-time" },
+        "otpVerificationToken": { "type": "string", "minLength": 64, "maxLength": 64 },
+        "status": { "type": "string", "enum": ["pending_verification", "approved", "rejected", "active", "suspended"] },
         "createdAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["fullName", "phone", "email", "category", "city", "state", "experienceYears", "bio", "status", "createdAt"]
+      "required": ["fullName", "phone", "email", "category", "city", "state", "experienceYears", "bio", "emailVerified", "verifiedUid", "emailVerifiedAt", "status", "createdAt"]
+    },
+    "PublishedProfile": {
+      "title": "Published Provider Profile",
+      "description": "Publicly discoverable, PII-free projection of a CMS-approved service provider profile automatically assigned to its matching marketplace categories.",
+      "type": "object",
+      "properties": {
+        "providerId": { "type": "string", "maxLength": 128 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "companyName": { "type": "string", "maxLength": 120 },
+        "professionalTitle": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "avatarInitials": { "type": "string", "minLength": 1, "maxLength": 4 },
+        "avatarBg": { "type": "string", "minLength": 3, "maxLength": 60 },
+        "primaryCategoryId": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "primaryCategoryName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "categoryIds": { "type": "array" },
+        "categoryNames": { "type": "array" },
+        "rawCategory": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "skills": { "type": "array" },
+        "city": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "state": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "experienceYears": { "type": "number" },
+        "portfolioUrl": { "type": "string", "maxLength": 300 },
+        "bio": { "type": "string", "minLength": 5, "maxLength": 1000 },
+        "verified": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["approved", "pending_verification", "rejected", "suspended"] },
+        "createdAtTimestamp": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["providerId", "fullName", "professionalTitle", "avatarInitials", "avatarBg", "primaryCategoryId", "primaryCategoryName", "categoryIds", "categoryNames", "rawCategory", "skills", "city", "state", "experienceYears", "bio", "verified", "status", "createdAtTimestamp", "updatedAt"]
     },
     "CommunityFeedback": {
       "title": "Community Feedback",
-      "description": "Pre-launch feedback and testimonials submitted by early testers and community members across India.",
+      "description": "Pre-launch feedback and testimonials submitted by early testers and community members across India with verified email ownership and mandatory mobile number.",
       "type": "object",
       "properties": {
         "testerName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "email": { "type": "string", "minLength": 5, "maxLength": 120 },
+        "phone": { "type": "string", "minLength": 10, "maxLength": 20 },
         "role": { "type": "string", "minLength": 2, "maxLength": 100 },
         "city": { "type": "string", "minLength": 2, "maxLength": 60 },
         "category": { "type": "string", "enum": ["trades", "tech", "mentorship", "general"] },
         "rating": { "type": "number" },
         "comment": { "type": "string", "minLength": 10, "maxLength": 1500 },
-        "status": { "type": "string", "enum": ["pending_review", "approved", "rejected"] },
+        "emailVerified": { "type": "boolean" },
+        "verifiedUid": { "type": "string", "maxLength": 128 },
+        "emailVerifiedAt": { "type": "string", "format": "date-time" },
+        "otpVerificationToken": { "type": "string", "minLength": 64, "maxLength": 64 },
+        "status": { "type": "string", "enum": ["pending_review", "approved", "rejected", "suspended"] },
         "createdAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["testerName", "role", "city", "category", "rating", "comment", "status", "createdAt"]
+      "required": ["testerName", "email", "phone", "role", "city", "category", "rating", "comment", "emailVerified", "verifiedUid", "emailVerifiedAt", "status", "createdAt"]
+    },
+    "EmailVerificationRecord": {
+      "title": "Email Verification Record",
+      "description": "Stores verified email inbox ownership status, normalized E.164 phone number, and verification timestamp per authenticated user UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "minLength": 5, "maxLength": 120 },
+        "phone": { "type": "string", "minLength": 10, "maxLength": 20 },
+        "emailVerified": { "type": "boolean" },
+        "otpVerificationToken": { "type": "string", "minLength": 64, "maxLength": 64 },
+        "lastFormType": { "type": "string", "maxLength": 60 },
+        "verifiedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "phone", "emailVerified", "lastFormType", "verifiedAt"]
     },
     "CMSSiteConfig": {
       "title": "CMS Site Configuration",
@@ -106,7 +178,7 @@
       "properties": {
         "title": { "type": "string", "minLength": 2, "maxLength": 140 },
         "message": { "type": "string", "minLength": 2, "maxLength": 600 },
-        "type": { "type": "string", "enum": ["info", "launch", "event", "alert"] },
+        "type": { "type": "string", "enum": ["info", "launch", "event", "alert", "festival"] },
         "linkText": { "type": "string", "maxLength": 60 },
         "linkUrl": { "type": "string", "maxLength": 300 },
         "startDate": { "type": "string", "maxLength": 40 },
@@ -186,24 +258,72 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "MarketplaceService": {
+      "title": "Marketplace Service Listing",
+      "description": "Publicly discoverable service listing published by an authenticated SkillConnect seller with INR starting price.",
+      "type": "object",
+      "properties": {
+        "sellerUid": { "type": "string", "maxLength": 128 },
+        "sellerDisplayName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "sellerUsername": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "sellerVerified": { "type": "boolean" },
+        "title": { "type": "string", "minLength": 5, "maxLength": 120 },
+        "categoryId": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "categoryName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "shortDescription": { "type": "string", "minLength": 10, "maxLength": 260 },
+        "fullDescription": { "type": "string", "minLength": 10, "maxLength": 1800 },
+        "startingPriceInr": { "type": "number" },
+        "deliveryDays": { "type": "number" },
+        "city": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "state": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "tags": { "type": "array" },
+        "deliverables": { "type": "array" },
+        "rating": { "type": "number" },
+        "reviewCount": { "type": "number" },
+        "isPopular": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["published", "paused", "draft"] },
+        "createdAtTimestamp": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sellerUid", "sellerDisplayName", "sellerUsername", "sellerVerified", "title", "categoryId", "categoryName", "shortDescription", "fullDescription", "startingPriceInr", "deliveryDays", "city", "state", "tags", "deliverables", "rating", "reviewCount", "isPopular", "status", "createdAtTimestamp", "createdAt"]
+    },
+    "FavoriteService": {
+      "title": "Saved Favorite Service",
+      "description": "User's bookmarked favorite marketplace service ID.",
+      "type": "object",
+      "properties": {
+        "serviceId": { "type": "string", "minLength": 2, "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "savedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["serviceId", "userId", "savedAt"]
     }
   },
   "firestore": {
     "/contact_inquiries/{inquiryId}": {
       "schema": "ContactInquiry",
-      "description": "Stores user inquiries sent to the SkillConnect leadership team."
+      "description": "Stores verified user inquiries sent to the SkillConnect leadership team."
     },
     "/activity_reports/{reportId}": {
       "schema": "ActivityReport",
-      "description": "Stores activity and dispatch requests from platform features."
+      "description": "Stores verified activity, specialist requirements, job applications, and deletion requests."
     },
     "/service_providers/{providerId}": {
       "schema": "ServiceProvider",
-      "description": "Stores provider onboarding pre-registrations for verification."
+      "description": "Stores verified provider onboarding pre-registrations for verification."
+    },
+    "/published_profiles/{profileId}": {
+      "schema": "PublishedProfile",
+      "description": "Stores publicly discoverable, PII-free provider profiles approved by the CMS admin and automatically categorized."
     },
     "/community_feedback/{feedbackId}": {
       "schema": "CommunityFeedback",
-      "description": "Stores user and tester feedback submitted ahead of the platform launch."
+      "description": "Stores verified user and tester feedback submitted ahead of the platform launch."
+    },
+    "/email_verifications/{userId}": {
+      "schema": "EmailVerificationRecord",
+      "description": "Stores verified email inbox ownership records and timestamps per user UID."
     },
     "/cms_config/{configId}": {
       "schema": "CMSSiteConfig",
@@ -236,6 +356,14 @@
     "/users/{userId}": {
       "schema": "UserProfile",
       "description": "Stores private user account information readable and writable only by the authenticated owner."
+    },
+    "/users/{userId}/favorites/{serviceId}": {
+      "schema": "FavoriteService",
+      "description": "Stores a signed-in user's bookmarked favorite services."
+    },
+    "/marketplace_services/{serviceId}": {
+      "schema": "MarketplaceService",
+      "description": "Stores publicly browsable service listings published by authenticated SkillConnect sellers."
     }
   }
 }

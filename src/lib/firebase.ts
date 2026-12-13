@@ -1,8 +1,13 @@
 import { initializeApp } from 'firebase/app';
 import {
   getAuth,
+  GoogleAuthProvider,
+  signInWithPopup,
+  createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
+  sendEmailVerification,
   sendPasswordResetEmail,
+  signOut,
   onAuthStateChanged,
   onIdTokenChanged,
   User,
@@ -95,7 +100,16 @@ export async function requestFounderPasswordReset(founderIdOrEmail: string): Pro
   return AUTHORIZED_FOUNDER_PUBLIC_EMAIL;
 }
 
-export { onAuthStateChanged, onIdTokenChanged };
+export {
+  GoogleAuthProvider,
+  signInWithPopup,
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  sendEmailVerification,
+  signOut,
+  onAuthStateChanged,
+  onIdTokenChanged,
+};
 
 // Verify live connection to Firestore on initialization
 async function testConnection() {

@@ -1,257 +1,173 @@
-import React, { useState, useEffect, Suspense, lazy } from 'react';
-import { PageView } from '../types';
-import { BRAND_CONFIG } from '../data/websiteContent';
-import { useCMS } from '../context/CMSContext';
-import { getViewPath, handleSpaLinkClick } from '../utils/seoRouting';
-import { ArrowRight, Smartphone, Sparkles, User, Calendar, ShieldCheck } from 'lucide-react';
-
-const Hero3DScene = lazy(() =>
-  import('./Hero3DScene').then((m) => ({
-    default: m.Hero3DScene,
-  }))
-);
-
-const HeroStaticLogoPlaceholder: React.FC = () => (
-  <div className="space-y-4">
-    <div className="w-full h-[300px] sm:h-[340px] rounded-2xl bg-gradient-to-b from-[#FFFFFF] via-[#F2F8FF] to-[#E6F4FE] border border-[#08C8F0]/35 flex flex-col items-center justify-center relative overflow-hidden p-6 shadow-[inset_0_0_40px_rgba(8,200,240,0.14)]">
-      <div className="relative p-3 rounded-full bg-[#041024] border-2 border-[#08C8F0]/70 shadow-[0_14px_40px_rgba(8,200,240,0.28)]">
-        <img
-          src={BRAND_CONFIG.logoPath}
-          alt="SkillConnect Official Logo - Two connected figures in cyan and green above the SkillConnect wordmark"
-          className="w-40 h-40 sm:w-44 sm:h-44 object-contain rounded-full"
-          width="176"
-          height="176"
-          loading="eager"
-          fetchPriority="high"
-          decoding="sync"
-          referrerPolicy="no-referrer"
-        />
-      </div>
-    </div>
-    <div className="px-1 text-center sm:text-left">
-      <div className="text-base sm:text-lg font-extrabold tracking-widest text-white">
-        SKILLCONNECT
-      </div>
-      <p className="text-xs sm:text-sm font-medium text-[#08C8F0]">
-        Connecting Skills. Creating Opportunities.
-      </p>
-    </div>
-  </div>
-);
+import React, { useState } from 'react';
+import {
+  Code2,
+  Palette,
+  Play,
+  Search,
+  ShieldCheck,
+  TrendingUp,
+} from 'lucide-react';
+import {
+  heroCreatorImg,
+  POPULAR_SEARCH_TAGS,
+} from '../data/marketplaceData';
+import { AnimatedSkillConnectLogo } from './AnimatedSkillConnectLogo';
 
 interface HeroSectionProps {
-  onNavigate: (view: PageView) => void;
+  onSearchSubmit: (query: string) => void;
+  onSelectPopularTag: (tag: string) => void;
 }
 
-export const HeroSection: React.FC<HeroSectionProps> = ({ onNavigate }) => {
-  const { activeConfig } = useCMS();
-  // Live countdown to 8 November 2026
-  const [timeLeft, setTimeLeft] = useState<{
-    days: number;
-    hours: number;
-    minutes: number;
-    seconds: number;
-  }>({ days: 0, hours: 0, minutes: 0, seconds: 0 });
+export const HeroSection: React.FC<HeroSectionProps> = ({
+  onSearchSubmit,
+  onSelectPopularTag,
+}) => {
+  const [heroSearch, setHeroSearch] = useState('');
+  const [imgFailed, setImgFailed] = useState(false);
 
-  useEffect(() => {
-    const calculateTimeLeft = () => {
-      const difference = BRAND_CONFIG.launchTimestamp - Date.now();
-      if (difference > 0) {
-        setTimeLeft({
-          days: Math.floor(difference / (1000 * 60 * 60 * 24)),
-          hours: Math.floor((difference / (1000 * 60 * 60)) % 24),
-          minutes: Math.floor((difference / 1000 / 60) % 60),
-          seconds: Math.floor((difference / 1000) % 60),
-        });
-      } else {
-        setTimeLeft({ days: 0, hours: 0, minutes: 0, seconds: 0 });
-      }
-    };
-
-    calculateTimeLeft();
-    const timer = setInterval(calculateTimeLeft, 1000);
-    return () => clearInterval(timer);
-  }, []);
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    onSearchSubmit(heroSearch.trim());
+  };
 
   return (
-    <section className="relative min-h-[92vh] flex items-center justify-center pt-28 pb-16 overflow-hidden">
-      {/* Ambient background glow orbs using Official Navy / Electric Cyan / SkillConnect Green */}
-      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[620px] h-[360px] bg-gradient-to-tr from-[#08C8F0]/15 via-[#27D879]/10 to-transparent rounded-full blur-[130px] pointer-events-none -z-10" />
-      <div className="absolute bottom-10 left-10 w-72 h-72 bg-[#08C8F0]/12 rounded-full blur-[100px] pointer-events-none -z-10" />
-      <div className="absolute top-20 right-10 w-80 h-80 bg-[#27D879]/10 rounded-full blur-[110px] pointer-events-none -z-10" />
+    <section
+      aria-labelledby="hero-marketplace-heading"
+      className="sc-hero-surface relative overflow-hidden border-b border-emerald-100/80"
+    >
+      {/* Soft ambient green light accents */}
+      <div className="pointer-events-none absolute -top-24 right-1/4 w-96 h-96 rounded-full bg-[#00A859]/10 blur-3xl" />
+      <div className="pointer-events-none absolute -bottom-24 left-10 w-80 h-80 rounded-full bg-emerald-300/15 blur-3xl" />
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-          {/* Left Column: Core Value Proposition */}
-          <div className="lg:col-span-6 flex flex-col items-start text-left">
-            {/* Tagline kicker */}
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-[#08C8F0] mb-4">
-              <Sparkles className="w-4 h-4 text-[#27D879] shrink-0" aria-hidden="true" />
-              <span>{activeConfig.homepage.tagline}</span>
-            </div>
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-12 lg:pt-14 lg:pb-16">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+          {/* Left Column: Signature Logo Crest, Headline, Supporting Text, Prominent Search Bar & Popular Tags */}
+          <div className="lg:col-span-6 space-y-5 relative z-10">
+            <AnimatedSkillConnectLogo mode="hero-crest" />
 
-            {/* Main Headline */}
-            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-white leading-[1.12] mb-6 [text-wrap:balance]">
-              {activeConfig.homepage.mainHeadingLine1} <br />
-              <span className="bg-gradient-to-r from-[#08C8F0] via-[#EAF5FF] to-[#27D879] bg-clip-text text-transparent">
-                {activeConfig.homepage.mainHeadingHighlight}
-              </span>
+            <h1
+              id="hero-marketplace-heading"
+              className="text-4xl sm:text-5xl lg:text-[3.4rem] font-extrabold tracking-tight text-slate-900 leading-[1.08] [text-wrap:balance]"
+            >
+              Find the Perfect{' '}
+              <span className="text-[#00A859]">Service</span> for Any Task
             </h1>
 
-            {/* Description */}
-            <p className="text-lg sm:text-xl text-slate-300 font-normal leading-relaxed mb-8 max-w-2xl">
-              {activeConfig.homepage.description}
+            <p className="text-base sm:text-lg text-slate-600 leading-relaxed max-w-xl">
+              From design to development, find skilled Indian professionals and verified service providers on SkillConnect.
             </p>
 
-            {/* Trust and Attribution Metadata strip */}
-            <div className="flex flex-wrap items-center gap-y-2 gap-x-4 text-xs text-slate-400 mb-8 border-y border-white/5 py-3 w-full">
-              <div className="flex items-center gap-2 text-slate-300 font-medium">
-                <User className="w-3.5 h-3.5 text-[#08C8F0]" aria-hidden="true" />
-                <span>Founder & Developer: <strong className="text-white">{BRAND_CONFIG.founder}</strong></span>
+            {/* Prominent Service Search Bar */}
+            <form
+              onSubmit={handleSubmit}
+              role="search"
+              aria-label="Hero service search"
+              className="w-full max-w-xl"
+            >
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-0 bg-white rounded-2xl sm:rounded-full p-2 sm:p-1.5 border border-slate-200/90 shadow-[0_8px_30px_rgba(15,23,42,0.08)] focus-within:border-[#00A859] focus-within:ring-2 focus-within:ring-[#00A859]/15 transition-all">
+                <div className="flex items-center flex-1 pl-3 pr-2 py-1.5 sm:py-0">
+                  <Search
+                    className="w-5 h-5 text-slate-400 mr-2.5 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="search"
+                    value={heroSearch}
+                    onChange={(e) => setHeroSearch(e.target.value)}
+                    placeholder="What service are you looking for?"
+                    aria-label="What service are you looking for?"
+                    className="w-full bg-transparent text-sm sm:text-[15px] text-slate-900 placeholder-slate-400 focus:outline-none"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="sc-btn-primary shrink-0 px-7 py-3 rounded-xl sm:rounded-full bg-[#00A859] hover:bg-[#00914C] text-white text-sm font-bold shadow-sm transition-colors cursor-pointer"
+                >
+                  Search
+                </button>
               </div>
-              <span className="hidden sm:inline text-slate-600" aria-hidden="true">·</span>
-              <div className="flex items-center gap-2 text-slate-300 font-medium">
-                <ShieldCheck className="w-3.5 h-3.5 text-[#27D879]" aria-hidden="true" />
-                <span>Administration: <strong className="text-slate-200">Abhay Singh · Adarsh Singh · Abhay Bharti</strong></span>
-              </div>
-              <span className="hidden sm:inline text-slate-600" aria-hidden="true">·</span>
-              <div className="flex items-center gap-2 text-slate-300 font-medium">
-                <Calendar className="w-3.5 h-3.5 text-[#08C8F0]" aria-hidden="true" />
-                <span>Official Launch: <strong className="text-cyan-300">{activeConfig.homepage.launchDateString}</strong></span>
-              </div>
+            </form>
+
+            {/* Popular Search Tags */}
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <span className="text-xs font-bold text-slate-700 mr-1">Popular:</span>
+              {POPULAR_SEARCH_TAGS.map((tag) => (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() => onSelectPopularTag(tag)}
+                  className="px-3.5 py-1.5 rounded-full bg-white/90 hover:bg-[#00A859] border border-slate-200 hover:border-[#00A859] text-xs font-semibold text-slate-700 hover:text-white transition-colors shadow-xs cursor-pointer"
+                >
+                  {tag}
+                </button>
+              ))}
             </div>
 
-            {/* Primary Action Buttons */}
-            <div className="flex flex-wrap items-center gap-4 w-full sm:w-auto">
-              <a
-                href={getViewPath('showcase')}
-                onClick={(e) => handleSpaLinkClick(e, 'showcase', onNavigate)}
-                className="w-full sm:w-auto px-6 py-3.5 rounded-xl font-bold text-sm text-[#071426] bg-gradient-to-r from-[#08C8F0] to-[#27D879] hover:brightness-110 shadow-[0_0_25px_rgba(8,200,240,0.35)] hover:shadow-[0_0_35px_rgba(39,216,121,0.45)] transition-all duration-200 cursor-pointer flex items-center justify-center gap-2"
-              >
-                <Smartphone className="w-4 h-4" aria-hidden="true" />
-                <span>Explore App Showcase</span>
-                <ArrowRight className="w-4 h-4" aria-hidden="true" />
-              </a>
-
-              <a
-                href={getViewPath('features')}
-                onClick={(e) => handleSpaLinkClick(e, 'features', onNavigate)}
-                className="w-full sm:w-auto px-6 py-3.5 rounded-xl font-semibold text-sm text-slate-200 glass-card hover:text-white hover:border-[#08C8F0]/50 transition-all duration-200 cursor-pointer flex items-center justify-center gap-2"
-              >
-                <span>Verified Features</span>
-              </a>
-
-              <a
-                href={getViewPath('contact')}
-                onClick={(e) => handleSpaLinkClick(e, 'contact', onNavigate)}
-                className="w-full sm:w-auto px-5 py-3.5 rounded-xl font-medium text-sm text-slate-300 hover:text-cyan-300 transition-colors cursor-pointer text-center sm:text-left"
-              >
-                Contact Founder →
-              </a>
+            {/* Subtle Official Verification Trust Line */}
+            <div className="pt-2 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-500">
+              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
+                <ShieldCheck className="w-4 h-4 text-[#00A859]" aria-hidden="true" />
+                Verified Indian Talent
+              </span>
+              <span className="text-slate-300" aria-hidden="true">·</span>
+              <span>Transparent INR Pricing</span>
+              <span className="text-slate-300" aria-hidden="true">·</span>
+              <span>App Launch: <strong className="text-slate-800">1 January 2027</strong></span>
             </div>
           </div>
 
-          {/* Right Column: Interactive 3D SkillConnect Brand Medallion & Live Launch Status */}
-          <div className="lg:col-span-6 flex flex-col items-center">
-            <div className="w-full max-w-lg glass-card rounded-3xl p-5 sm:p-6 relative overflow-hidden shadow-2xl border border-[#08C8F0]/25 space-y-5">
-              {/* Subtle top inner gradient highlight */}
-              <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#08C8F0]/60 to-transparent" />
+          {/* Right Column: Clean Professional Visual Illustration + Floating Skill Cards */}
+          <div className="lg:col-span-6 relative">
+            <div className="relative mx-auto max-w-xl">
+              {/* Soft green glow halo behind portrait */}
+              <div className="absolute inset-6 rounded-3xl bg-gradient-to-tr from-[#00A859]/20 via-emerald-200/30 to-white/40 blur-2xl -z-10" />
 
-              {/* Lightweight 3D Floating Brand Scene with Instant Static Logo Fallback */}
-              <Suspense fallback={<HeroStaticLogoPlaceholder />}>
-                <Hero3DScene />
-              </Suspense>
-
-              {/* Conditional: Live on Play Store or Countdown Box */}
-              {Date.now() >= BRAND_CONFIG.launchTimestamp ? (
-                <div className="bg-[#071426]/90 rounded-2xl p-4 sm:p-5 border border-[#27D879]/40 shadow-[0_0_30px_rgba(39,216,121,0.18)]">
-                  <div className="flex items-center gap-2 mb-2 text-xs font-bold text-[#27D879] uppercase tracking-wider">
-                    <span className="w-2.5 h-2.5 rounded-full bg-[#27D879] animate-pulse" />
-                    <span>App is Live on Playstore</span>
+              <div className="relative rounded-3xl overflow-hidden border border-emerald-200/70 bg-[#eef9f2] shadow-[0_20px_50px_-15px_rgba(15,23,42,0.14)] aspect-[4/3]">
+                {!imgFailed ? (
+                  <img
+                    src={heroCreatorImg}
+                    alt="Skilled Indian professional ready to deliver digital and creative services on SkillConnect"
+                    className="w-full h-full object-cover object-center"
+                    loading="eager"
+                    fetchPriority="high"
+                    onError={() => setImgFailed(true)}
+                  />
+                ) : (
+                  <div className="w-full h-full flex flex-col items-center justify-center p-8 text-center bg-emerald-50">
+                    <ShieldCheck className="w-12 h-12 text-[#00A859] mb-3" />
+                    <p className="text-sm font-bold text-slate-900">
+                      SkillConnect Verified Indian Professionals
+                    </p>
                   </div>
-                  <h2 className="text-base font-bold text-white mb-1.5">
-                    SkillConnect is Live on Google Play Store
-                  </h2>
-                  <p className="text-xs text-slate-300 mb-4 leading-relaxed">
-                    The official SkillConnect app is now live on Google Play. All platform features are active on the website and app.
-                  </p>
+                )}
 
-                  <a
-                    href={activeConfig.contact.playStoreUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-full py-3 px-4 rounded-xl font-bold text-xs uppercase tracking-wider text-[#071426] bg-gradient-to-r from-[#27D879] to-[#08C8F0] hover:brightness-110 shadow-[0_0_20px_rgba(39,216,121,0.35)] flex items-center justify-center gap-2 transition-all cursor-pointer"
-                  >
-                    <Smartphone className="w-4 h-4" aria-hidden="true" />
-                    <span>Get it on Google Play</span>
-                  </a>
-
-                  <div className="mt-4 pt-3 border-t border-white/10 flex items-center justify-between text-[11px] text-slate-400">
-                    <span>Platform Status:</span>
-                    <span className="text-[#27D879] font-semibold flex items-center gap-1">
-                      <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" /> All Features Active
-                    </span>
+                {/* Tasteful Floating Skill Icon Cards positioned in the left studio negative space */}
+                <div className="hidden sm:flex flex-col gap-3 absolute left-5 top-6 z-10 sc-float-gentle">
+                  <div className="w-12 h-12 rounded-2xl bg-white/95 shadow-lg border border-slate-100 flex items-center justify-center text-sky-600 -rotate-6">
+                    <Code2 className="w-6 h-6" aria-hidden="true" />
+                  </div>
+                  <div className="w-12 h-12 rounded-2xl bg-white/95 shadow-lg border border-slate-100 flex items-center justify-center text-amber-500 translate-x-4 rotate-3">
+                    <Palette className="w-6 h-6" aria-hidden="true" />
+                  </div>
+                  <div className="w-12 h-12 rounded-2xl bg-white/95 shadow-lg border border-slate-100 flex items-center justify-center text-[#00A859] -rotate-3">
+                    <TrendingUp className="w-6 h-6" aria-hidden="true" />
                   </div>
                 </div>
-              ) : (
-                <div className="bg-[#071426]/85 rounded-2xl p-4 border border-[#08C8F0]/25">
-                  <div className="flex items-center justify-between mb-3 text-xs">
-                    <span className="text-cyan-300 font-semibold uppercase tracking-wider">
-                      Official Launch Countdown
-                    </span>
-                    <span className="text-amber-300 font-semibold">{activeConfig.homepage.launchDateString}</span>
-                  </div>
 
-                  <div className="grid grid-cols-4 gap-2 text-center font-mono">
-                    <div className="bg-slate-900/90 rounded-xl p-2.5 border border-white/5">
-                      <span className="block text-2xl font-bold text-white tabular-nums">
-                        {timeLeft.days}
-                      </span>
-                      <span className="text-[10px] text-slate-400 uppercase tracking-wider font-sans">
-                        Days
-                      </span>
-                    </div>
-                    <div className="bg-slate-900/90 rounded-xl p-2.5 border border-white/5">
-                      <span className="block text-2xl font-bold text-white tabular-nums">
-                        {String(timeLeft.hours).padStart(2, '0')}
-                      </span>
-                      <span className="text-[10px] text-slate-400 uppercase tracking-wider font-sans">
-                        Hours
-                      </span>
-                    </div>
-                    <div className="bg-slate-900/90 rounded-xl p-2.5 border border-white/5">
-                      <span className="block text-2xl font-bold text-white tabular-nums">
-                        {String(timeLeft.minutes).padStart(2, '0')}
-                      </span>
-                      <span className="text-[10px] text-slate-400 uppercase tracking-wider font-sans">
-                        Mins
-                      </span>
-                    </div>
-                    <div className="bg-slate-900/90 rounded-xl p-2.5 border border-white/5">
-                      <span className="block text-2xl font-bold text-[#08C8F0] tabular-nums">
-                        {String(timeLeft.seconds).padStart(2, '0')}
-                      </span>
-                      <span className="text-[10px] text-slate-400 uppercase tracking-wider font-sans">
-                        Secs
-                      </span>
-                    </div>
+                <div className="hidden sm:flex items-center gap-2.5 absolute left-5 bottom-5 bg-white/95 px-3.5 py-2.5 rounded-2xl shadow-lg border border-slate-100">
+                  <div className="w-9 h-9 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+                    <Play className="w-4 h-4 fill-rose-600" aria-hidden="true" />
                   </div>
-
-                  <div className="mt-4 pt-3 border-t border-white/5 flex items-center justify-between text-[11px] text-slate-400">
-                    <span>Targeted Release Status:</span>
-                    <span className="text-[#08C8F0] font-semibold">Active Development</span>
+                  <div>
+                    <p className="text-xs font-bold text-slate-900 leading-tight">
+                      12 Service Categories
+                    </p>
+                    <p className="text-[11px] text-slate-500 leading-tight mt-0.5">
+                      Starting from ₹399
+                    </p>
                   </div>
                 </div>
-              )}
-
-              {/* Direct CTA link */}
-              <a
-                href={getViewPath('launch')}
-                onClick={(e) => handleSpaLinkClick(e, 'launch', onNavigate)}
-                className="block w-full py-2 text-xs text-center text-slate-300 hover:text-white transition-colors cursor-pointer border border-transparent hover:border-[#08C8F0]/25 rounded-xl"
-              >
-                Read Launch & Architecture Briefing →
-              </a>
+              </div>
             </div>
           </div>
         </div>

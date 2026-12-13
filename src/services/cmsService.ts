@@ -28,6 +28,7 @@ import {
   CMSEventItem,
   CMSMediaAssetItem,
 } from '../types';
+import { syncPublishedProfileForProvider } from './profilePublishingService';
 
 export function generateCMSId(prefix: string): string {
   const cleanPrefix = prefix.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 16);
@@ -40,8 +41,8 @@ export const DEFAULT_CMS_SITE_CONFIG: CMSSiteConfigData = {
   status: 'published',
   homepage: {
     tagline: BRAND_CONFIG.tagline,
-    mainHeadingLine1: 'Discover Skills.',
-    mainHeadingHighlight: 'Connect Opportunities.',
+    mainHeadingLine1: 'Discover Verified Skills.',
+    mainHeadingHighlight: 'Connect Real Opportunities.',
     description: BRAND_CONFIG.description,
     launchDateString: BRAND_CONFIG.launchDateString,
     sections: [
@@ -82,7 +83,7 @@ export const DEFAULT_CMS_SITE_CONFIG: CMSSiteConfigData = {
       {
         title: 'Zero Fake Data Policy',
         description:
-          'We state our exact roadmap truthfully. We never invent partner logos, fabricated testimonials, or premature download claims prior to 8 November 2026.',
+          'We state our exact roadmap truthfully. We never invent partner logos, fabricated testimonials, or premature Google Play download claims ahead of our 1 January 2027 launch.',
       },
     ],
   },
@@ -96,7 +97,7 @@ export const DEFAULT_CMS_SITE_CONFIG: CMSSiteConfigData = {
     playStoreUrl: BRAND_CONFIG.playStoreUrl,
     contactHeading: 'Contact SkillConnect & Founder',
     contactSubtitle:
-      'Have a question regarding our upcoming November 8, 2026 launch, want to discuss service provider partnerships across India, or explore early mentorship collaboration? Connect directly with Abhishek Singh.',
+      'Have a question regarding our 1 January 2027 launch, want to discuss service provider partnerships across India, or explore early mentorship collaboration? Connect directly with Abhishek Singh.',
     responseSla: 'Typically within 24 to 48 business hours.',
   },
   seo: {
@@ -129,9 +130,9 @@ export const DEFAULT_CMS_SITE_CONFIG: CMSSiteConfigData = {
           'Preview the SkillConnect Official Android app interface designed for fast service matching, direct mentorship chat, and verified skill portfolios in India.',
       },
       launch: {
-        title: 'SkillConnect Launch 8 Nov 2026 – Android App Release Info',
+        title: 'SkillConnect Launch 1 January 2027 – Planned Android App Release Info',
         description:
-          'Track the official SkillConnect Official November 8, 2026 release roadmap, Google Play Store launch updates, and security notices by Abhishek Singh.',
+          'Track the official SkillConnect Official 1 January 2027 release roadmap, planned Google Play Store launch updates, and security notices by Abhishek Singh.',
       },
       feedback: {
         title: 'Community Feedback & Beta Reviews – SkillConnect Official',
@@ -179,7 +180,7 @@ export const DEFAULT_CMS_SITE_CONFIG: CMSSiteConfigData = {
       id: 'faq_2',
       question: 'When will the SkillConnect Official Android app launch on Google Play Store?',
       answer:
-        'The official public release of the SkillConnect Android application on Google Play Store is scheduled for 8 November 2026. Early service providers and beta testers can register now through our official website.',
+        'SkillConnect is scheduled to launch on 1 January 2027, including the planned Google Play Store Android release. Service providers and clients can pre-register now through our official website.',
       category: 'Security & Launch',
     },
     {
@@ -193,14 +194,14 @@ export const DEFAULT_CMS_SITE_CONFIG: CMSSiteConfigData = {
       id: 'faq_4',
       question: 'Can professionals exchange skills without monetary fees?',
       answer:
-        'Yes! Our Mutual Peer Barter protocol enables developers, designers, educators, and tradespeople to exchange verified mentorship or project hours directly on equal footing.',
+        'Yes! Our Mutual Peer Barter protocol enables developers, designers, educators, and specialists to exchange verified mentorship or project hours directly on equal footing.',
       category: 'Customers',
     },
     {
       id: 'faq_5',
       question: 'Is there any official APK download outside Google Play Store?',
       answer:
-        'No. For your security, SkillConnect Official never distributes third-party APK mirrors. Only trust skillconnectofficial.cloud.run and our official Google Play Store listing.',
+        'No. For your security, SkillConnect Official never distributes third-party APK mirrors. The Android app is planned for Google Play Store launch on 1 January 2027—only trust skillconnectofficial.cloud.run.',
       category: 'Security & Launch',
     },
   ],
@@ -209,7 +210,7 @@ export const DEFAULT_CMS_SITE_CONFIG: CMSSiteConfigData = {
     accentPreset: 'cyan-emerald',
     showAnnouncementBar: true,
     showPromotionalBanners: true,
-    promoRibbonText: 'Official Android App Release: 8 November 2026',
+    promoRibbonText: 'SKILLCONNECT LAUNCHES ON 1 JANUARY 2027 — Android App Planned Google Play Store Launch',
   },
   updatedBy: BRAND_CONFIG.founderEmail,
 };
@@ -704,7 +705,7 @@ export async function updateCommunityFeedbackStatus(
 ): Promise<void> {
   const path = `community_feedback/${feedbackId}`;
   try {
-    await setDoc(doc(db, 'community_feedback', feedbackId), {
+    const payload: Record<string, unknown> = {
       testerName: existingDocData.testerName,
       role: existingDocData.role,
       city: existingDocData.city,
@@ -713,7 +714,19 @@ export async function updateCommunityFeedbackStatus(
       comment: existingDocData.comment,
       status: newStatus,
       createdAt: existingDocData.createdAt,
-    });
+    };
+    if (existingDocData.email) payload.email = existingDocData.email;
+    if (existingDocData.phone) payload.phone = existingDocData.phone;
+    if (typeof existingDocData.emailVerified === 'boolean') {
+      payload.emailVerified = existingDocData.emailVerified;
+    }
+    if (existingDocData.verifiedUid) payload.verifiedUid = existingDocData.verifiedUid;
+    if (existingDocData.emailVerifiedAt) payload.emailVerifiedAt = existingDocData.emailVerifiedAt;
+    if (existingDocData.otpVerificationToken) {
+      payload.otpVerificationToken = existingDocData.otpVerificationToken;
+    }
+
+    await setDoc(doc(db, 'community_feedback', feedbackId), payload);
     await recordCMSAuditLog(
       'Moderate Feedback',
       'Website Content Editor',
@@ -727,16 +740,22 @@ export async function updateCommunityFeedbackStatus(
 
 /**
  * Activate, approve, reject, or suspend a Service Provider account in /service_providers/{id}
+ * and automatically publish/unpublish the sanitized public profile in /published_profiles/{id}
+ * under its resolved marketplace categories.
  */
 export async function updateServiceProviderStatus(
   providerId: string,
   existingDocData: Record<string, unknown>,
   newStatus: 'pending_verification' | 'approved' | 'rejected' | 'active' | 'suspended',
   actorEmail: string
-): Promise<void> {
+): Promise<{
+  published: boolean;
+  primaryCategoryName: string;
+  categoryNames: string[];
+}> {
   const path = `service_providers/${providerId}`;
   try {
-    await setDoc(doc(db, 'service_providers', providerId), {
+    const payload: Record<string, unknown> = {
       fullName: existingDocData.fullName,
       phone: existingDocData.phone,
       email: existingDocData.email,
@@ -747,13 +766,57 @@ export async function updateServiceProviderStatus(
       bio: existingDocData.bio,
       status: newStatus,
       createdAt: existingDocData.createdAt,
-    });
+    };
+    if (existingDocData.companyName) payload.companyName = existingDocData.companyName;
+    if (existingDocData.professionalTitle) {
+      payload.professionalTitle = existingDocData.professionalTitle;
+    }
+    if (existingDocData.photoUrl) payload.photoUrl = existingDocData.photoUrl;
+    if (Array.isArray(existingDocData.categories) && existingDocData.categories.length > 0) {
+      payload.categories = existingDocData.categories.slice(0, 6);
+    }
+    if (Array.isArray(existingDocData.skills) && existingDocData.skills.length > 0) {
+      payload.skills = existingDocData.skills.slice(0, 8);
+    }
+    if (existingDocData.portfolioUrl) payload.portfolioUrl = existingDocData.portfolioUrl;
+    if (typeof existingDocData.emailVerified === 'boolean') {
+      payload.emailVerified = existingDocData.emailVerified;
+    }
+    if (existingDocData.verifiedUid) payload.verifiedUid = existingDocData.verifiedUid;
+    if (existingDocData.emailVerifiedAt) payload.emailVerifiedAt = existingDocData.emailVerifiedAt;
+    if (existingDocData.otpVerificationToken) {
+      payload.otpVerificationToken = existingDocData.otpVerificationToken;
+    }
+
+    await setDoc(doc(db, 'service_providers', providerId), payload);
+
+    // Automatically publish to (or remove from) /published_profiles/{providerId} based on newStatus
+    const publishResult = await syncPublishedProfileForProvider(providerId, payload, newStatus);
+
+    const actionLabel =
+      newStatus === 'approved' || newStatus === 'active'
+        ? 'Approve & Auto-Publish Profile'
+        : newStatus === 'rejected'
+        ? 'Reject & Unpublish Profile'
+        : newStatus === 'suspended'
+        ? 'Suspend & Unpublish Profile'
+        : 'Set Profile Pending';
+
+    const categorySummary = publishResult.categoryNames.join(', ');
     await recordCMSAuditLog(
-      newStatus === 'suspended' ? 'Suspend Provider' : 'Activate / Verify Provider',
-      'User Management',
-      `Updated service provider "${existingDocData.fullName}" (${existingDocData.email}) status to ${newStatus}`,
+      actionLabel,
+      'Profile Approval & Publishing',
+      publishResult.published
+        ? `Approved "${existingDocData.fullName}" and automatically published to category [${categorySummary}]`
+        : `Updated "${existingDocData.fullName}" status to ${newStatus} and removed from public category listings`,
       actorEmail
     );
+
+    return {
+      published: publishResult.published,
+      primaryCategoryName: publishResult.primaryCategoryName,
+      categoryNames: publishResult.categoryNames,
+    };
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -770,14 +833,26 @@ export async function updateContactInquiryStatus(
 ): Promise<void> {
   const path = `contact_inquiries/${inquiryId}`;
   try {
-    await setDoc(doc(db, 'contact_inquiries', inquiryId), {
+    const payload: Record<string, unknown> = {
       fullName: existingDocData.fullName,
       email: existingDocData.email,
       subject: existingDocData.subject,
       message: existingDocData.message,
       status: newStatus,
       createdAt: existingDocData.createdAt,
-    });
+    };
+    if (existingDocData.phone) payload.phone = existingDocData.phone;
+    if (existingDocData.inquiryType) payload.inquiryType = existingDocData.inquiryType;
+    if (typeof existingDocData.emailVerified === 'boolean') {
+      payload.emailVerified = existingDocData.emailVerified;
+    }
+    if (existingDocData.verifiedUid) payload.verifiedUid = existingDocData.verifiedUid;
+    if (existingDocData.emailVerifiedAt) payload.emailVerifiedAt = existingDocData.emailVerifiedAt;
+    if (existingDocData.otpVerificationToken) {
+      payload.otpVerificationToken = existingDocData.otpVerificationToken;
+    }
+
+    await setDoc(doc(db, 'contact_inquiries', inquiryId), payload);
     await recordCMSAuditLog(
       newStatus === 'suspended' ? 'Suspend Customer Account' : 'Update Customer Status',
       'User Management',
@@ -811,6 +886,16 @@ export async function updateActivityReportStatus(
     if (existingDocData.targetFeature) {
       payload.targetFeature = existingDocData.targetFeature;
     }
+    if (existingDocData.phone) payload.phone = existingDocData.phone;
+    if (typeof existingDocData.emailVerified === 'boolean') {
+      payload.emailVerified = existingDocData.emailVerified;
+    }
+    if (existingDocData.verifiedUid) payload.verifiedUid = existingDocData.verifiedUid;
+    if (existingDocData.emailVerifiedAt) payload.emailVerifiedAt = existingDocData.emailVerifiedAt;
+    if (existingDocData.otpVerificationToken) {
+      payload.otpVerificationToken = existingDocData.otpVerificationToken;
+    }
+
     await setDoc(doc(db, 'activity_reports', reportId), payload);
     await recordCMSAuditLog(
       newStatus === 'suspended' ? 'Suspend Customer Activity' : 'Update Customer Activity',

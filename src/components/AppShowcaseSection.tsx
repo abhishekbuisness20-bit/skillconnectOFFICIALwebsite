@@ -31,7 +31,7 @@ export const AppShowcaseSection: React.FC<AppShowcaseSectionProps> = ({
   const HeadingTag = isStandalonePage ? 'h1' : 'h2';
   const SubHeadingTag = isStandalonePage ? 'h2' : 'h3';
   const [activeScreen, setActiveScreen] = useState<ScreenType>('feed');
-  const isLive = Date.now() >= BRAND_CONFIG.launchTimestamp;
+  const isLive = BRAND_CONFIG.isPlayStoreLive;
 
   const screens = [
     {
@@ -75,10 +75,9 @@ export const AppShowcaseSection: React.FC<AppShowcaseSectionProps> = ({
             Engineered for fluid touch interactions, instant matchmaking between customers and skilled service providers, and distraction-free collaboration across India.
           </p>
           
-          {/* Conditional Banner: Live on Play Store or Coming Soon */}
+          {/* Planned Google Play Store Launch Banner (Never Claim Live Prematurely) */}
           {isLive ? (
             <div className="mt-6 inline-flex flex-wrap items-center gap-3 px-4 py-2.5 rounded-xl glass-panel border border-emerald-500/40 text-xs text-emerald-300 font-medium">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" aria-hidden="true" />
               <span className="font-bold text-white">App is Live on Google Play Store</span>
               <span className="text-slate-400" aria-hidden="true">|</span>
               <a
@@ -92,11 +91,9 @@ export const AppShowcaseSection: React.FC<AppShowcaseSectionProps> = ({
               </a>
             </div>
           ) : (
-            <div className="mt-6 inline-flex items-center gap-3 px-4 py-2.5 rounded-xl glass-panel border border-cyan-500/30 text-xs text-cyan-300 font-medium">
-              <Calendar className="w-4 h-4 text-cyan-400" aria-hidden="true" />
-              <span>Coming Soon – 8 November 2026</span>
-              <span className="text-slate-400" aria-hidden="true">|</span>
-              <span className="text-slate-300">Android & Web Client Release</span>
+            <div className="mt-6 inline-flex flex-wrap items-center gap-3 px-4 py-2.5 rounded-xl glass-panel border border-[#08C8F0]/35 text-xs text-[#08C8F0] font-semibold">
+              <Smartphone className="w-4 h-4 text-[#27D879] shrink-0" aria-hidden="true" />
+              <span>{BRAND_CONFIG.androidLaunchBanner}</span>
             </div>
           )}
         </div>
@@ -160,7 +157,7 @@ export const AppShowcaseSection: React.FC<AppShowcaseSectionProps> = ({
             <div className="mt-8 p-4 rounded-xl glass-panel border border-purple-500/20 flex items-start gap-3">
               <Info className="w-4 h-4 text-purple-400 shrink-0 mt-0.5" />
               <div className="text-xs text-slate-300 leading-relaxed">
-                <strong className="text-white">Safety Advisory:</strong> SkillConnect will only be distributed through official verified channels (Google Play Store and our verified web portal) on <strong>8 November 2026</strong>. Avoid downloading unauthorized third-party APK files claiming to be SkillConnect.
+                <strong className="text-white">Safety Advisory:</strong> SkillConnect is planned for official distribution through Google Play Store and our verified web portal on <strong>1 January 2027</strong>. Avoid downloading unauthorized third-party APK files claiming to be SkillConnect.
               </div>
             </div>
           </div>

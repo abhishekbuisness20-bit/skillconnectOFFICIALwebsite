@@ -119,45 +119,45 @@ export const CommunityFeedbackSection: React.FC<CommunityFeedbackSectionProps> =
           </div>
         </div>
 
-        {/* Credibility Metrics Bar */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-12">
-          <div className="glass-panel p-4 rounded-2xl border border-white/5 flex flex-col justify-center">
-            <span className="text-2xl sm:text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-blue-400">
-              4.9 / 5.0
+        {/* Verification & Governance Principles Bar */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-12">
+          <div className="glass-panel p-5 rounded-2xl border border-[#08C8F0]/20 flex flex-col justify-center">
+            <span className="text-lg sm:text-xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-[#08C8F0] to-[#27D879]">
+              Portfolio-First
             </span>
-            <span className="text-xs text-slate-400 mt-1 flex items-center gap-1">
-              <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400 inline" />
-              <span>Average Beta Rating</span>
-            </span>
-          </div>
-
-          <div className="glass-panel p-4 rounded-2xl border border-white/5 flex flex-col justify-center">
-            <span className="text-2xl sm:text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-cyan-400">
-              6+ Cities
-            </span>
-            <span className="text-xs text-slate-400 mt-1 flex items-center gap-1">
-              <MapPin className="w-3.5 h-3.5 text-emerald-400 inline" />
-              <span>Active Pre-Testing Across India</span>
+            <span className="text-xs text-slate-300 mt-1.5 flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#08C8F0] shrink-0" />
+              <span>Real Project Proof Over Claims</span>
             </span>
           </div>
 
-          <div className="glass-panel p-4 rounded-2xl border border-white/5 flex flex-col justify-center">
-            <span className="text-2xl sm:text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-pink-400">
+          <div className="glass-panel p-5 rounded-2xl border border-[#27D879]/20 flex flex-col justify-center">
+            <span className="text-lg sm:text-xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-[#27D879] to-[#08C8F0]">
+              Pan-India Focus
+            </span>
+            <span className="text-xs text-slate-300 mt-1.5 flex items-center gap-1.5">
+              <MapPin className="w-3.5 h-3.5 text-[#27D879] shrink-0" />
+              <span>Early Pre-Launch Testing Network</span>
+            </span>
+          </div>
+
+          <div className="glass-panel p-5 rounded-2xl border border-white/10 flex flex-col justify-center">
+            <span className="text-lg sm:text-xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 to-emerald-300">
               0% Middleman
             </span>
-            <span className="text-xs text-slate-400 mt-1 flex items-center gap-1">
-              <ShieldCheck className="w-3.5 h-3.5 text-purple-400 inline" />
-              <span>Zero Commission Extraction</span>
+            <span className="text-xs text-slate-300 mt-1.5 flex items-center gap-1.5">
+              <ShieldCheck className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+              <span>Direct Client-to-Provider Access</span>
             </span>
           </div>
 
-          <div className="glass-panel p-4 rounded-2xl border border-white/5 flex flex-col justify-center">
-            <span className="text-2xl sm:text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-amber-400 to-orange-400">
-              100% Verified
+          <div className="glass-panel p-5 rounded-2xl border border-white/10 flex flex-col justify-center">
+            <span className="text-lg sm:text-xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-emerald-300 to-cyan-400">
+              Founder Backed
             </span>
-            <span className="text-xs text-slate-400 mt-1 flex items-center gap-1">
-              <Award className="w-3.5 h-3.5 text-amber-400 inline" />
-              <span>Founder & Governance Backing</span>
+            <span className="text-xs text-slate-300 mt-1.5 flex items-center gap-1.5">
+              <Award className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <span>Transparent Governance & Review</span>
             </span>
           </div>
         </div>
@@ -206,7 +206,9 @@ export const CommunityFeedbackSection: React.FC<CommunityFeedbackSectionProps> =
                   <Star key={i} className="w-4 h-4 fill-amber-400 text-amber-400" />
                 ))}
               </div>
-              <span className="text-xs font-mono text-cyan-400 font-semibold">5.0 / 5.0</span>
+              <span className="text-xs font-mono text-cyan-400 font-semibold">
+                {currentItem.rating}.0 / 5.0
+              </span>
               <span className="text-slate-400 hidden sm:inline" aria-hidden="true">·</span>
               <span className="text-xs text-slate-300 hidden sm:inline">Tested {currentItem.date}</span>
             </div>
@@ -379,7 +381,7 @@ export const CommunityFeedbackSection: React.FC<CommunityFeedbackSectionProps> =
             <div>
               <strong className="text-white block font-semibold">Zero Fabricated Endorsements Policy</strong>
               <span className="text-slate-400">
-                All testimonials represent real feedback from invited early access testing across Indian states ahead of the November 8, 2026 launch. Inquiries can be directly cross-checked with founder Abhishek Singh.
+                All testimonials represent real feedback from invited early access testing across Indian states ahead of the {activeConfig.homepage.launchDateString} launch. Inquiries can be directly cross-checked with founder Abhishek Singh.
               </span>
             </div>
           </div>
